@@ -11,6 +11,7 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
 pkg_check_modules(JSON REQUIRED IMPORTED_TARGET json-glib-1.0)
 pkg_check_modules(VTE REQUIRED IMPORTED_TARGET vte-2.91)
+pkg_check_modules(LUA REQUIRED IMPORTED_TARGET lua5.4)
 
 set(LC_SOURCES
     src/main.c
@@ -26,6 +27,7 @@ set(LC_SOURCES
     src/settings.c
     src/terminal.c
     src/runner.c
+    src/plugin.c
 )
 
 add_executable(lightcode ${LC_SOURCES})
@@ -41,6 +43,7 @@ target_link_libraries(lightcode PRIVATE
     PkgConfig::GTK
     PkgConfig::JSON
     PkgConfig::VTE
+    PkgConfig::LUA
     m
 )
 
@@ -49,3 +52,5 @@ install(FILES data/lightcode.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES data/lightcode.svg
         DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(DIRECTORY plugins/
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/lightcode/plugins)

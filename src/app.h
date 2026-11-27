@@ -99,6 +99,7 @@ void lc_app_open_themes_folder(LcApp *app);
 void lc_app_add_command(LcApp *app, const gchar *id, const gchar *title,
                         const gchar *accel, LcCommandFn fn, gpointer data);
 void lc_app_run_command(LcApp *app, const gchar *id);
+void lc_app_remove_command(LcApp *app, const gchar *id);
 gboolean lc_app_has_command(LcApp *app, const gchar *id);
 
 void lc_app_status(LcApp *app, const gchar *fmt, ...) G_GNUC_PRINTF(2, 3);

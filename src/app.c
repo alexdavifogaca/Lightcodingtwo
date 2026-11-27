@@ -1,6 +1,7 @@
 #include "app.h"
 #include "editor.h"
 #include "filetree.h"
+#include "plugin.h"
 #include "runner.h"
 #include "settings.h"
 #include "terminal.h"
@@ -62,6 +63,18 @@ void lc_app_run_command(LcApp *app, const gchar *id)
     LcCommand *cmd = g_hash_table_lookup(app->commands, id);
     if (cmd && cmd->fn)
         cmd->fn(app, cmd->data);
+}
+
+void lc_app_remove_command(LcApp *app, const gchar *id)
+{
+    if (!app || !id)
+        return;
+    LcCommand *cmd = g_hash_table_lookup(app->commands, id);
+    if (!cmd)
+        return;
+    g_action_map_remove_action(G_ACTION_MAP(app->gtk), id);
+    g_hash_table_remove(app->commands, id);
+    g_ptr_array_remove(app->command_order, cmd);
 }
 
 gboolean lc_app_has_command(LcApp *app, const gchar *id)
@@ -622,6 +635,8 @@ void lc_app_open_folder(LcApp *app, const gchar *path)
     lc_app_update_status(app);
     lc_app_refresh_filetree(app);
     status_timed(app, "Folder opened: %s", abs);
+    if (app->plugins)
+        lc_plugins_emit(app->plugins, "folder_open", abs);
 }
 
 void lc_app_refresh_filetree(LcApp *app)
@@ -772,6 +787,8 @@ void lc_app_open_file(LcApp *app, const gchar *path, gint line)
         if (line > 0)
             lc_editor_goto_line(existing, (guint)line, 1);
         lc_editor_focus(existing);
+        if (app->plugins)
+            lc_plugins_emit(app->plugins, "file_open", abs);
         g_free(abs);
         return;
     }
@@ -785,6 +802,8 @@ void lc_app_open_file(LcApp *app, const gchar *path, gint line)
         lc_editor_goto_line(ed, (guint)line, 1);
     lc_config_add_recent(app->config, abs);
     lc_app_status(app, "Opened %s", lc_editor_display_name(ed));
+    if (app->plugins)
+        lc_plugins_emit(app->plugins, "file_open", abs);
     g_free(abs);
 }
 
@@ -846,6 +865,8 @@ void lc_app_on_editor_saved(LcApp *app, LcEditor *ed)
     lc_app_update_tab(app, ed);
     lc_app_update_status(app);
     status_timed(app, "Saved %s", lc_editor_display_name(ed));
+    if (app->plugins && lc_editor_path(ed))
+        lc_plugins_emit(app->plugins, "file_save", lc_editor_path(ed));
 }
 
 void lc_app_on_editor_cursor(LcApp *app, LcEditor *ed)
@@ -977,6 +998,11 @@ static void open_themes_folder_activated(LcApp *app, gpointer data)
     lc_app_open_themes_folder(app);
 }
 
+static void plugins_activated(LcApp *app, gpointer data)
+{
+    lc_plugins_dialog(app);
+}
+
 static void new_file_activated(LcApp *app, gpointer data)
 {
     lc_app_new_file(app);
@@ -1095,6 +1121,8 @@ static void register_commands(LcApp *app)
                        save_theme_activated, NULL);
     lc_app_add_command(app, "open_themes_folder", "Open Themes Folder", NULL,
                        open_themes_folder_activated, NULL);
+    lc_app_add_command(app, "plugins", "Plugin Manager…", "<Ctrl><Shift>l",
+                       plugins_activated, NULL);
     lc_app_add_command(app, "about", "About LightCode", NULL, about_activated, NULL);
     lc_app_add_command(app, "quit", "Quit LightCode", "<Ctrl>q", quit_activated, NULL);
 }
@@ -1116,6 +1144,8 @@ LcApp *lc_app_new(GtkApplication *gtk)
                                           (GDestroyNotify)command_free);
     app->command_order = g_ptr_array_new();
     register_commands(app);
+    app->plugins = lc_plugins_new(app);
+    lc_plugins_load_all(app->plugins);
     lc_app_apply_theme(app);
     return app;
 }
@@ -1196,6 +1226,8 @@ void lc_app_free(LcApp *app)
     if (app->runner_proc)
         g_subprocess_force_exit(app->runner_proc);
     g_free(app->project_root);
+    if (app->plugins)
+        lc_plugins_free(app->plugins);
     if (app->commands)
         g_hash_table_destroy(app->commands);
     if (app->command_order)

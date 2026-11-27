@@ -1,0 +1,9 @@
+{
+  "id": "example",
+  "name": "Example Plugin",
+  "version": "1.0.0",
+  "author": "LightCode",
+  "description": "Shows the Lua command and event API.",
+  "main": "init.lua",
+  "enabled": true
+}
