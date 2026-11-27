@@ -1,17 +1,18 @@
-# LightCode themes
+# Temas do LightCode
 
-Themes are JSON files in `~/.config/lightcode/themes/`. Any `.json` file there
-is loaded at startup; run *Reload Themes* from the command palette to pick up
-new files without restarting. The active theme id is stored in `config.json`.
+Temas são arquivos JSON em `~/.config/lightcode/themes/`. Qualquer `.json`
+ali é carregado na inicialização; use **Recarregar temas** na paleta de comandos
+para pegar arquivos novos sem reiniciar. O id do tema ativo fica em
+`config.json`.
 
-The easiest way to start is *Save Current Theme…*, which writes a complete JSON
-copy of the active theme. Every field is optional: missing values fall back to
-Midnight.
+A forma mais fácil de começar é **Salvar tema atual…**, que escreve uma cópia
+JSON completa do tema ativo. Todos os campos são opcionais; valores ausentes
+usam o Meia-noite como base.
 
 ```json
 {
-  "id": "my-theme",
-  "name": "My Theme",
+  "id": "meu-tema",
+  "name": "Meu tema",
   "dark": true,
   "bg": "#0d1017",
   "fg": "#c8d3e0",
@@ -42,6 +43,6 @@ Midnight.
 }
 ```
 
-Colors are used for the GTK CSS, the editor gutter, syntax highlighting,
-diagnostics, the terminal and the output panel. Use *Switch Theme…*
-(`Ctrl+Shift+T`) to preview the installed themes instantly.
+As cores valem para o CSS do GTK, gutter, syntax highlight, diagnósticos,
+terminal e painel de saída. Use **Trocar tema…** (`Ctrl+Shift+T`) para ver os
+temas instalados na hora.

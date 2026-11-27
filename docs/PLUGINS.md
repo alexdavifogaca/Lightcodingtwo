@@ -1,65 +1,65 @@
-# LightCode plugins
+# Plugins do LightCode
 
-Plugins are small Lua scripts stored in
+Os plugins são pequenos scripts Lua guardados em
 `~/.local/share/lightcode/plugins/<id>/`:
 
 ```
-my-plugin/
+meu-plugin/
 ├── plugin.json
 └── init.lua
 ```
 
-## Manifest
+## Manifesto
 
 ```json
 {
-  "id": "my-plugin",
-  "name": "My Plugin",
+  "id": "meu-plugin",
+  "name": "Meu plugin",
   "version": "1.0.0",
-  "author": "You",
-  "description": "What it does",
+  "author": "Você",
+  "description": "O que ele faz",
   "main": "init.lua",
   "enabled": true
 }
 ```
 
-`id` defaults to the folder name and `main` to `init.lua`. The enabled state is
-overridden by the app after you toggle it in the Plugin Manager, so `enabled`
-in the manifest is only the first-run default.
+`id` usa o nome da pasta se omitido e `main` usa `init.lua`. O estado de
+ativação é sobrescrito pelo app depois que você alterna no Gerenciador de
+plugins, então `enabled` no manifesto é apenas o padrão da primeira execução.
 
-Use *Plugin Manager* (`Ctrl+Shift+L`) to create, enable, disable and reload
-plugins without restarting.
+Use **Gerenciador de plugins** (`Ctrl+Shift+L`) para criar, ativar, desativar e
+recarregar plugins sem reiniciar.
 
-## Lua API
+## API Lua
 
-The global `lightcode` table is available inside `init.lua`:
+A tabela global `lightcode` está disponível dentro de `init.lua`:
 
-| Function | Description |
+| Função | Descrição |
 | --- | --- |
-| `lightcode.version()` | LightCode version string |
-| `lightcode.status(text)` | Show a message in the status bar |
-| `lightcode.register_command(id, title, fn [, accel])` | Register a command; `fn` takes no arguments |
-| `lightcode.on(event, fn)` | Subscribe to `file_open`, `file_save` or `folder_open`; `fn(path)` |
-| `lightcode.active_file()` | Absolute path of the active file, or `nil` |
-| `lightcode.open_file(path)` | Open a file in a tab |
-| `lightcode.selected_text()` | Current selection, or `""` |
-| `lightcode.insert(text)` | Insert text at the cursor |
-| `lightcode.config(key)` | Read `theme`, `font`, `font_size`, `tab_width`, `autosave`, `word_wrap`, `shell` or `project_root` |
+| `lightcode.version()` | versão do LightCode |
+| `lightcode.status(texto)` | mostra uma mensagem na barra de status |
+| `lightcode.register_command(id, título, fn [, atalho])` | registra um comando sem argumentos |
+| `lightcode.on(evento, fn)` | assina `file_open`, `file_save` ou `folder_open`; `fn(caminho)` |
+| `lightcode.active_file()` | caminho absoluto do arquivo ativo, ou `nil` |
+| `lightcode.open_file(caminho)` | abre um arquivo em uma aba |
+| `lightcode.selected_text()` | seleção atual, ou `""` |
+| `lightcode.insert(texto)` | insere texto no cursor |
+| `lightcode.config(chave)` | lê `theme`, `font`, `font_size`, `tab_width`, `autosave`, `word_wrap`, `shell` ou `project_root` |
 
-Each plugin has its own Lua state, so globals do not collide between plugins.
-Errors are reported in the status bar and do not crash the editor.
+Cada plugin tem seu próprio estado Lua, então variáveis globais não colidem.
+Erros aparecem na barra de status e não derrubam o editor.
 
-## Example
+## Exemplo
 
 ```lua
-lightcode.register_command("hello_lua", "Say Hello", function()
-    lightcode.status("Hello from Lua! Active file: "
-        .. (lightcode.active_file() or "none"))
+lightcode.register_command("ola_lua", "Dizer olá", function()
+    lightcode.status("Olá do Lua! Arquivo ativo: "
+        .. (lightcode.active_file() or "nenhum"))
 end, "<Ctrl><Alt>h")
 
-lightcode.on("file_save", function(path)
-    lightcode.status("Saved: " .. path)
+lightcode.on("file_save", function(caminho)
+    lightcode.status("Salvo: " .. caminho)
 end)
 ```
 
-A complete example ships in `plugins/example/`.
+Um exemplo completo vem em `plugins/example/`.

@@ -3,7 +3,7 @@
   "name": "Example Plugin",
   "version": "1.0.0",
   "author": "LightCode",
-  "description": "Shows the Lua command and event API.",
+  "description": "Mostra a API de comandos e eventos em Lua.",
   "main": "init.lua",
   "enabled": true
 }

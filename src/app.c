@@ -105,7 +105,7 @@ static gboolean clear_status(gpointer data)
     LcApp *app = data;
     app->status_timeout = 0;
     if (app->status_msg)
-        gtk_label_set_text(GTK_LABEL(app->status_msg), "Ready");
+        gtk_label_set_text(GTK_LABEL(app->status_msg), "Pronto");
     return G_SOURCE_REMOVE;
 }
 
@@ -161,7 +161,7 @@ void lc_app_set_theme(LcApp *app, const gchar *id)
         }
     }
     lc_quickbar_refresh(app);
-    lc_app_status(app, "Theme: %s", t->name);
+    lc_app_status(app, "Tema: %s", t->name);
 }
 
 LcEditor *lc_app_current_editor(LcApp *app)
@@ -216,7 +216,7 @@ void lc_app_reload_themes(LcApp *app)
         }
     }
     lc_quickbar_refresh(app);
-    lc_app_status(app, "Themes reloaded (%u available)", app->themes->len);
+    lc_app_status(app, "Temas recarregados (%u disponíveis)", app->themes->len);
 }
 
 static gchar *theme_slug(const gchar *name)
@@ -239,9 +239,9 @@ void lc_app_save_theme(LcApp *app)
 {
     if (!app || !app->window || !app->theme)
         return;
-    GtkWidget *dlg = gtk_dialog_new_with_buttons("Save Current Theme",
+    GtkWidget *dlg = gtk_dialog_new_with_buttons("Salvar tema atual",
         GTK_WINDOW(app->window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-        "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
+        "_Cancelar", GTK_RESPONSE_CANCEL, "_Salvar", GTK_RESPONSE_ACCEPT, NULL);
     GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dlg));
     gtk_container_set_border_width(GTK_CONTAINER(content), 14);
     GtkWidget *label = gtk_label_new("Theme name:");
@@ -252,8 +252,8 @@ void lc_app_save_theme(LcApp *app)
     gtk_entry_set_width_chars(GTK_ENTRY(entry), 32);
     gtk_box_pack_start(GTK_BOX(content), entry, FALSE, FALSE, 6);
     GtkWidget *hint = gtk_label_new(
-        "Saved as JSON in ~/.config/lightcode/themes/\n"
-        "Share the file with your community.");
+        "Salvo como JSON em ~/.config/lightcode/themes/\n"
+        "Compartilhe o arquivo com sua comunidade.");
     gtk_label_set_xalign(GTK_LABEL(hint), 0.0f);
     lc_gtk_add_css_class(hint, "lc-empty");
     gtk_box_pack_start(GTK_BOX(content), hint, FALSE, FALSE, 8);
@@ -261,7 +261,7 @@ void lc_app_save_theme(LcApp *app)
     if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_ACCEPT) {
         const gchar *name = gtk_entry_get_text(GTK_ENTRY(entry));
         if (!name || !*name) {
-            lc_app_status(app, "Theme needs a name");
+            lc_app_status(app, "O tema precisa de um nome");
         } else {
             gchar *id = theme_slug(name);
             gchar *dir = lc_config_themes_dir();
@@ -274,10 +274,10 @@ void lc_app_save_theme(LcApp *app)
             if (lc_theme_write_file(&copy, path, &err)) {
                 lc_app_reload_themes(app);
                 lc_app_set_theme(app, id);
-                status_timed(app, "Theme saved: %s", name);
+                status_timed(app, "Tema salvo: %s", name);
             } else {
-                lc_app_status(app, "Could not save theme: %s",
-                              err ? err->message : "unknown error");
+                lc_app_status(app, "Não foi possível salvar o tema: %s",
+                              err ? err->message : "erro desconhecido");
                 g_clear_error(&err);
             }
             g_free(path);
@@ -298,8 +298,8 @@ void lc_app_open_themes_folder(LcApp *app)
     gchar *uri = g_filename_to_uri(dir, NULL, &err);
     if (uri) {
         if (!gtk_show_uri_on_window(GTK_WINDOW(app->window), uri, GDK_CURRENT_TIME, &err)) {
-            lc_app_status(app, "Could not open themes folder: %s",
-                          err ? err->message : "unknown error");
+            lc_app_status(app, "Não foi possível abrir a pasta de temas: %s",
+                          err ? err->message : "erro desconhecido");
             g_clear_error(&err);
         }
     }
@@ -333,7 +333,7 @@ void lc_app_update_tab(LcApp *app, LcEditor *ed)
     if (title) {
         gtk_label_set_text(GTK_LABEL(title), lc_editor_display_name(ed));
         gchar *tip = ed && lc_editor_path(ed) ? g_strdup(lc_editor_path(ed))
-                                              : g_strdup("Untitled file");
+                                              : g_strdup("Arquivo sem título");
         gtk_widget_set_tooltip_text(title, tip);
         g_free(tip);
     }
@@ -347,7 +347,7 @@ void lc_app_update_title(LcApp *app)
         return;
     LcEditor *ed = lc_app_current_editor(app);
     const gchar *file = ed ? lc_editor_display_name(ed) : "LightCode";
-    gchar *folder = app->project_root ? g_path_get_basename(app->project_root) : g_strdup("No folder");
+    gchar *folder = app->project_root ? g_path_get_basename(app->project_root) : g_strdup("Nenhuma pasta");
     if (app->title_file)
         gtk_label_set_text(GTK_LABEL(app->title_file), file);
     if (app->title_folder)
@@ -365,27 +365,34 @@ void lc_app_update_status(LcApp *app)
     if (!app)
         return;
     LcEditor *ed = lc_app_current_editor(app);
+    if (app->status_mode) {
+        if (ed && lc_editor_vim_active(ed))
+            gtk_label_set_text(GTK_LABEL(app->status_mode),
+                               lc_editor_vim_insert(ed) ? "INSERIR" : "NORMAL");
+        else
+            gtk_label_set_text(GTK_LABEL(app->status_mode), "EDITAR");
+    }
     if (app->status_pos) {
         if (ed) {
             gint line = 1, col = 1;
             lc_editor_cursor_position(ed, &line, &col);
-            gchar *p = g_strdup_printf("Ln %d, Col %d", line, col);
+            gchar *p = g_strdup_printf("Lin %d, Col %d", line, col);
             gtk_label_set_text(GTK_LABEL(app->status_pos), p);
             g_free(p);
         } else {
-            gtk_label_set_text(GTK_LABEL(app->status_pos), "Ln 1, Col 1");
+            gtk_label_set_text(GTK_LABEL(app->status_pos), "Lin 1, Col 1");
         }
     }
     if (app->status_lang)
         gtk_label_set_text(GTK_LABEL(app->status_lang),
-                           ed ? lc_editor_language_name(ed) : "Plain Text");
+                           ed ? lc_editor_language_name(ed) : "Texto simples");
     if (app->status_save) {
         if (!ed)
             gtk_label_set_text(GTK_LABEL(app->status_save), "");
         else if (lc_editor_is_modified(ed))
-            gtk_label_set_text(GTK_LABEL(app->status_save), "● Modified");
+            gtk_label_set_text(GTK_LABEL(app->status_save), "● Modificado");
         else
-            gtk_label_set_text(GTK_LABEL(app->status_save), "✓ Saved");
+            gtk_label_set_text(GTK_LABEL(app->status_save), "✓ Salvo");
     }
     if (app->status_branch) {
         gchar *branch = lc_git_branch_for_path(app->project_root);
@@ -399,7 +406,7 @@ void lc_app_update_status(LcApp *app)
             gtk_label_set_text(GTK_LABEL(app->status_lsp), text);
             g_free(text);
         } else {
-            gtk_label_set_text(GTK_LABEL(app->status_lsp), "LSP off");
+            gtk_label_set_text(GTK_LABEL(app->status_lsp), "LSP desligado");
         }
     }
     lc_app_update_title(app);
@@ -428,10 +435,10 @@ static void find_update_info(LcApp *app, gint count)
         return;
     }
     if (count == 0) {
-        gtk_label_set_text(GTK_LABEL(app->find_info), "No results");
+        gtk_label_set_text(GTK_LABEL(app->find_info), "Nenhum resultado");
         return;
     }
-    gchar *text = g_strdup_printf("%d match%s", count, count == 1 ? "" : "es");
+    gchar *text = g_strdup_printf("%d resultado%s", count, count == 1 ? "" : "es");
     gtk_label_set_text(GTK_LABEL(app->find_info), text);
     g_free(text);
 }
@@ -571,10 +578,10 @@ void lc_app_problems_add(LcApp *app, const gchar *path, JsonArray *diagnostics)
             continue;
         JsonObject *d = json_node_get_object(node);
         gint severity = json_object_get_int_member_with_default(d, "severity", 1);
-        const gchar *sev = severity == 1 ? "Error"
-            : severity == 2 ? "Warning" : severity == 3 ? "Info" : "Hint";
+        const gchar *sev = severity == 1 ? "Erro"
+            : severity == 2 ? "Aviso" : severity == 3 ? "Informação" : "Dica";
         const gchar *message = json_object_get_string_member_with_default(
-            d, "message", "Diagnostic");
+            d, "message", "Diagnóstico");
         gint line = 1;
         if (json_object_has_member(d, "range")) {
             JsonNode *rn = json_object_get_member(d, "range");
@@ -671,7 +678,7 @@ void lc_app_panel_add(LcApp *app, GtkWidget *child, const gchar *title, gboolean
             return;
         }
     }
-    GtkWidget *label = gtk_label_new(title && *title ? title : "Panel");
+    GtkWidget *label = gtk_label_new(title && *title ? title : "Painel");
     gint index = gtk_notebook_append_page(GTK_NOTEBOOK(app->panel_notebook), child, label);
     gtk_notebook_set_tab_reorderable(GTK_NOTEBOOK(app->panel_notebook), child, TRUE);
     gtk_widget_show_all(child);
@@ -733,8 +740,8 @@ void lc_app_open_folder_dialog(LcApp *app)
     if (!app || !app->window)
         return;
     GtkWidget *dlg = gtk_file_chooser_dialog_new(
-        "Open Folder", GTK_WINDOW(app->window), GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER,
-        "_Cancel", GTK_RESPONSE_CANCEL, "_Open", GTK_RESPONSE_ACCEPT, NULL);
+        "Abrir pasta", GTK_WINDOW(app->window), GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER,
+        "_Cancelar", GTK_RESPONSE_CANCEL, "_Abrir", GTK_RESPONSE_ACCEPT, NULL);
     gtk_file_chooser_set_show_hidden(GTK_FILE_CHOOSER(dlg), FALSE);
     if (app->project_root)
         gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(dlg), app->project_root);
@@ -754,7 +761,7 @@ void lc_app_open_folder(LcApp *app, const gchar *path)
         return;
     gchar *abs = g_canonicalize_filename(path, NULL);
     if (!g_file_test(abs, G_FILE_TEST_IS_DIR)) {
-        lc_app_status(app, "Not a folder: %s", abs);
+        lc_app_status(app, "Não é uma pasta: %s", abs);
         g_free(abs);
         return;
     }
@@ -765,7 +772,7 @@ void lc_app_open_folder(LcApp *app, const gchar *path)
     lc_app_update_title(app);
     lc_app_update_status(app);
     lc_app_refresh_filetree(app);
-    status_timed(app, "Folder opened: %s", abs);
+    status_timed(app, "Pasta aberta: %s", abs);
     if (app->plugins)
         lc_plugins_emit(app->plugins, "folder_open", abs);
 }
@@ -787,8 +794,8 @@ static gboolean save_editor_as(LcApp *app, LcEditor *ed)
     if (!ed)
         return FALSE;
     GtkWidget *dlg = gtk_file_chooser_dialog_new(
-        "Save File As", GTK_WINDOW(app->window), GTK_FILE_CHOOSER_ACTION_SAVE,
-        "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
+        "Salvar arquivo como", GTK_WINDOW(app->window), GTK_FILE_CHOOSER_ACTION_SAVE,
+        "_Cancelar", GTK_RESPONSE_CANCEL, "_Salvar", GTK_RESPONSE_ACCEPT, NULL);
     gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dlg), TRUE);
     if (lc_editor_path(ed)) {
         gchar *dir = g_path_get_dirname(lc_editor_path(ed));
@@ -806,10 +813,10 @@ static gboolean save_editor_as(LcApp *app, LcEditor *ed)
         if (path) {
             GError *err = NULL;
             if (lc_editor_save(ed, path, &err)) {
-                status_timed(app, "Saved %s", lc_editor_display_name(ed));
+                status_timed(app, "Salvo %s", lc_editor_display_name(ed));
                 ok = TRUE;
             } else {
-                lc_app_status(app, "Save failed: %s", err ? err->message : "unknown error");
+                lc_app_status(app, "Falha ao salvar: %s", err ? err->message : "erro desconhecido");
                 g_clear_error(&err);
             }
             g_free(path);
@@ -827,7 +834,7 @@ static gboolean save_editor(LcApp *app, LcEditor *ed)
         return save_editor_as(app, ed);
     GError *err = NULL;
     if (!lc_editor_save(ed, NULL, &err)) {
-        lc_app_status(app, "Save failed: %s", err ? err->message : "unknown error");
+        lc_app_status(app, "Falha ao salvar: %s", err ? err->message : "erro desconhecido");
         g_clear_error(&err);
         return FALSE;
     }
@@ -841,12 +848,12 @@ static gboolean confirm_close(LcApp *app, LcEditor *ed)
     GtkWidget *dlg = gtk_message_dialog_new(GTK_WINDOW(app->window),
         GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
         GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE,
-        "Save changes to “%s” before closing?", lc_editor_display_name(ed));
+        "Salvar alterações em “%s” antes de fechar?", lc_editor_display_name(ed));
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dlg),
-        "Your changes will be lost if you don't save them.");
-    gtk_dialog_add_button(GTK_DIALOG(dlg), "_Cancel", GTK_RESPONSE_CANCEL);
-    gtk_dialog_add_button(GTK_DIALOG(dlg), "_Discard", GTK_RESPONSE_REJECT);
-    gtk_dialog_add_button(GTK_DIALOG(dlg), "_Save", GTK_RESPONSE_ACCEPT);
+        "Suas alterações serão perdidas se você não salvar.");
+    gtk_dialog_add_button(GTK_DIALOG(dlg), "_Cancelar", GTK_RESPONSE_CANCEL);
+    gtk_dialog_add_button(GTK_DIALOG(dlg), "_Descartar", GTK_RESPONSE_REJECT);
+    gtk_dialog_add_button(GTK_DIALOG(dlg), "_Salvar", GTK_RESPONSE_ACCEPT);
     gint response = gtk_dialog_run(GTK_DIALOG(dlg));
     gtk_widget_destroy(dlg);
     if (response == GTK_RESPONSE_ACCEPT)
@@ -934,7 +941,7 @@ void lc_app_open_file(LcApp *app, const gchar *path, gint line)
     if (line > 0)
         lc_editor_goto_line(ed, (guint)line, 1);
     lc_config_add_recent(app->config, abs);
-    lc_app_status(app, "Opened %s", lc_editor_display_name(ed));
+    lc_app_status(app, "Aberto %s", lc_editor_display_name(ed));
     if (app->plugins)
         lc_plugins_emit(app->plugins, "file_open", abs);
     if (app->lsp)
@@ -950,7 +957,7 @@ void lc_app_new_file(LcApp *app)
     if (!ed)
         return;
     add_editor_tab(app, ed);
-    lc_app_status(app, "New untitled file");
+    lc_app_status(app, "Novo arquivo sem título");
 }
 
 void lc_app_save_current(LcApp *app)
@@ -1003,7 +1010,7 @@ void lc_app_on_editor_saved(LcApp *app, LcEditor *ed)
 {
     lc_app_update_tab(app, ed);
     lc_app_update_status(app);
-    status_timed(app, "Saved %s", lc_editor_display_name(ed));
+    status_timed(app, "Salvo %s", lc_editor_display_name(ed));
     if (app->plugins && lc_editor_path(ed))
         lc_plugins_emit(app->plugins, "file_save", lc_editor_path(ed));
     if (app->lsp)
@@ -1038,7 +1045,7 @@ static void about_activated(LcApp *app, gpointer data)
     gtk_about_dialog_set_program_name(GTK_ABOUT_DIALOG(dlg), "LightCode");
     gtk_about_dialog_set_version(GTK_ABOUT_DIALOG(dlg), LC_VERSION);
     gtk_about_dialog_set_comments(GTK_ABOUT_DIALOG(dlg),
-        "A lightweight, hackable development environment.\n"
+        "Um ambiente de desenvolvimento leve e hackável.\n"
         "C · GTK3 · VTE · LSP · Lua plugins");
     gtk_about_dialog_set_website(GTK_ABOUT_DIALOG(dlg), "https://github.com/lightcode");
     gtk_about_dialog_set_license_type(GTK_ABOUT_DIALOG(dlg), GTK_LICENSE_MIT_X11);
@@ -1179,8 +1186,8 @@ static void open_file_activated(LcApp *app, gpointer data)
     if (!app->window)
         return;
     GtkWidget *dlg = gtk_file_chooser_dialog_new(
-        "Open File", GTK_WINDOW(app->window), GTK_FILE_CHOOSER_ACTION_OPEN,
-        "_Cancel", GTK_RESPONSE_CANCEL, "_Open", GTK_RESPONSE_ACCEPT, NULL);
+        "Abrir arquivo", GTK_WINDOW(app->window), GTK_FILE_CHOOSER_ACTION_OPEN,
+        "_Cancelar", GTK_RESPONSE_CANCEL, "_Abrir", GTK_RESPONSE_ACCEPT, NULL);
     gtk_file_chooser_set_select_multiple(GTK_FILE_CHOOSER(dlg), TRUE);
     if (app->project_root)
         gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(dlg), app->project_root);
@@ -1227,11 +1234,11 @@ static void goto_line_activated(LcApp *app, gpointer data)
     LcEditor *ed = lc_app_current_editor(app);
     if (!ed)
         return;
-    GtkWidget *dlg = gtk_dialog_new_with_buttons("Go to Line", GTK_WINDOW(app->window),
+    GtkWidget *dlg = gtk_dialog_new_with_buttons("Ir para linha", GTK_WINDOW(app->window),
         GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-        "_Cancel", GTK_RESPONSE_CANCEL, "_Go", GTK_RESPONSE_ACCEPT, NULL);
+        "_Cancelar", GTK_RESPONSE_CANCEL, "_Ir", GTK_RESPONSE_ACCEPT, NULL);
     GtkWidget *entry = gtk_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "Line number");
+    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "Número da linha");
     gtk_container_set_border_width(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dlg))), 12);
     gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dlg))), entry, FALSE, FALSE, 0);
     gtk_widget_show(entry);
@@ -1245,62 +1252,62 @@ static void goto_line_activated(LcApp *app, gpointer data)
 
 static void register_commands(LcApp *app)
 {
-    lc_app_add_command(app, "new_file", "New File", "<Ctrl>n", new_file_activated, NULL);
-    lc_app_add_command(app, "open_file", "Open File…", "<Ctrl>o", open_file_activated, NULL);
-    lc_app_add_command(app, "open_folder", "Open Folder…", "<Ctrl><Shift>o",
+    lc_app_add_command(app, "new_file", "Novo arquivo", "<Ctrl>n", new_file_activated, NULL);
+    lc_app_add_command(app, "open_file", "Abrir arquivo…", "<Ctrl>o", open_file_activated, NULL);
+    lc_app_add_command(app, "open_folder", "Abrir pasta…", "<Ctrl><Shift>o",
                        open_folder_activated, NULL);
-    lc_app_add_command(app, "save", "Save", "<Ctrl>s", save_activated, NULL);
-    lc_app_add_command(app, "save_as", "Save As…", "<Ctrl><Shift>s", save_as_activated, NULL);
-    lc_app_add_command(app, "close_tab", "Close Tab", "<Ctrl>w", close_tab_activated, NULL);
-    lc_app_add_command(app, "next_tab", "Next Tab", "<Ctrl>Tab", next_tab_activated, NULL);
-    lc_app_add_command(app, "prev_tab", "Previous Tab", "<Ctrl><Shift>Tab",
+    lc_app_add_command(app, "save", "Salvar", "<Ctrl>s", save_activated, NULL);
+    lc_app_add_command(app, "save_as", "Salvar como…", "<Ctrl><Shift>s", save_as_activated, NULL);
+    lc_app_add_command(app, "close_tab", "Fechar aba", "<Ctrl>w", close_tab_activated, NULL);
+    lc_app_add_command(app, "next_tab", "Próxima aba", "<Ctrl>Tab", next_tab_activated, NULL);
+    lc_app_add_command(app, "prev_tab", "Aba anterior", "<Ctrl><Shift>Tab",
                        prev_tab_activated, NULL);
-    lc_app_add_command(app, "toggle_comment", "Toggle Comment", NULL,
+    lc_app_add_command(app, "toggle_comment", "Alternar comentário", NULL,
                        toggle_comment_activated, NULL);
-    lc_app_add_command(app, "goto_line", "Go to Line…", "<Ctrl>g", goto_line_activated, NULL);
-    lc_app_add_command(app, "toggle_sidebar", "Toggle Sidebar", "<Ctrl>b",
+    lc_app_add_command(app, "goto_line", "Ir para linha…", "<Ctrl>g", goto_line_activated, NULL);
+    lc_app_add_command(app, "toggle_sidebar", "Alternar barra lateral", "<Ctrl>b",
                        toggle_sidebar_activated, NULL);
-    lc_app_add_command(app, "palette", "Command Palette…", "<Ctrl><Shift>p",
+    lc_app_add_command(app, "palette", "Paleta de comandos…", "<Ctrl><Shift>p",
                        palette_activated, NULL);
-    lc_app_add_command(app, "quick_open", "Quick Open File…", "<Ctrl>p",
+    lc_app_add_command(app, "quick_open", "Abrir arquivo rapidamente…", "<Ctrl>p",
                        quick_open_activated, NULL);
-    lc_app_add_command(app, "find", "Find in File…", "<Ctrl>f", find_activated, NULL);
-    lc_app_add_command(app, "find_next", "Find Next", "F3", find_next_activated, NULL);
-    lc_app_add_command(app, "find_prev", "Find Previous", "<Shift>F3",
+    lc_app_add_command(app, "find", "Buscar no arquivo…", "<Ctrl>f", find_activated, NULL);
+    lc_app_add_command(app, "find_next", "Buscar próximo", "F3", find_next_activated, NULL);
+    lc_app_add_command(app, "find_prev", "Buscar anterior", "<Shift>F3",
                        find_prev_activated, NULL);
-    lc_app_add_command(app, "settings", "Settings…", "<Ctrl>comma",
+    lc_app_add_command(app, "settings", "Configurações…", "<Ctrl>comma",
                        settings_activated, NULL);
-    lc_app_add_command(app, "refresh_filetree", "Refresh Explorer", NULL,
+    lc_app_add_command(app, "refresh_filetree", "Atualizar explorador", NULL,
                        refresh_filetree_activated, NULL);
-    lc_app_add_command(app, "run", "Run Current File", "F5", run_activated, NULL);
-    lc_app_add_command(app, "stop_run", "Stop Running", "<Shift>F5",
+    lc_app_add_command(app, "run", "Executar arquivo atual", "F5", run_activated, NULL);
+    lc_app_add_command(app, "stop_run", "Parar execução", "<Shift>F5",
                        stop_run_activated, NULL);
     lc_app_add_command(app, "terminal", "Terminal", "<Ctrl>grave",
                        terminal_activated, NULL);
-    lc_app_add_command(app, "toggle_panel", "Toggle Panel", "<Ctrl>j",
+    lc_app_add_command(app, "toggle_panel", "Alternar painel", "<Ctrl>j",
                        toggle_panel_activated, NULL);
-    lc_app_add_command(app, "theme", "Switch Theme…", "<Ctrl><Shift>t",
+    lc_app_add_command(app, "theme", "Trocar tema…", "<Ctrl><Shift>t",
                        theme_activated, NULL);
-    lc_app_add_command(app, "reload_themes", "Reload Themes", NULL,
+    lc_app_add_command(app, "reload_themes", "Recarregar temas", NULL,
                        reload_themes_activated, NULL);
-    lc_app_add_command(app, "save_theme", "Save Current Theme…", NULL,
+    lc_app_add_command(app, "save_theme", "Salvar tema atual…", NULL,
                        save_theme_activated, NULL);
-    lc_app_add_command(app, "open_themes_folder", "Open Themes Folder", NULL,
+    lc_app_add_command(app, "open_themes_folder", "Abrir pasta de temas", NULL,
                        open_themes_folder_activated, NULL);
-    lc_app_add_command(app, "plugins", "Plugin Manager…", "<Ctrl><Shift>l",
+    lc_app_add_command(app, "plugins", "Gerenciador de plugins…", "<Ctrl><Shift>l",
                        plugins_activated, NULL);
-    lc_app_add_command(app, "lsp_completion", "Completion", "<Ctrl>space",
+    lc_app_add_command(app, "lsp_completion", "Completar código", "<Ctrl>space",
                        lsp_completion_activated, NULL);
-    lc_app_add_command(app, "lsp_hover", "Hover", "<Ctrl><Shift>h",
+    lc_app_add_command(app, "lsp_hover", "Informações rápidas", "<Ctrl><Shift>h",
                        lsp_hover_activated, NULL);
-    lc_app_add_command(app, "lsp_definition", "Go to Definition", "F12",
+    lc_app_add_command(app, "lsp_definition", "Ir para definição", "F12",
                        lsp_definition_activated, NULL);
-    lc_app_add_command(app, "lsp_restart", "Restart LSP Servers", NULL,
+    lc_app_add_command(app, "lsp_restart", "Reiniciar servidores LSP", NULL,
                        lsp_restart_activated, NULL);
-    lc_app_add_command(app, "problems", "Problems", "<Ctrl><Shift>m",
+    lc_app_add_command(app, "problems", "Problemas", "<Ctrl><Shift>m",
                        problems_activated, NULL);
-    lc_app_add_command(app, "about", "About LightCode", NULL, about_activated, NULL);
-    lc_app_add_command(app, "quit", "Quit LightCode", "<Ctrl>q", quit_activated, NULL);
+    lc_app_add_command(app, "about", "Sobre o LightCode", NULL, about_activated, NULL);
+    lc_app_add_command(app, "quit", "Sair do LightCode", "<Ctrl>q", quit_activated, NULL);
 }
 
 LcApp *lc_app_new(GtkApplication *gtk)

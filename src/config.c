@@ -144,6 +144,7 @@ LcConfig *lc_config_load(void)
     cfg->tab_width = 4;
     cfg->auto_indent = TRUE;
     cfg->auto_close = TRUE;
+    cfg->vim_mode = TRUE;
     cfg->sidebar_width = 250;
     cfg->panel_height = 220;
     cfg->show_sidebar = TRUE;
@@ -201,6 +202,7 @@ LcConfig *lc_config_load(void)
         cfg->tab_width = CLAMP(obj_int(ed, "tab_width", 4), 1, 16);
         cfg->auto_indent = obj_bool(ed, "auto_indent", TRUE);
         cfg->auto_close = obj_bool(ed, "auto_close", TRUE);
+        cfg->vim_mode = obj_bool(ed, "vim_mode", TRUE);
     }
 
     JsonObject *ui = obj_object(root, "ui");
@@ -304,6 +306,8 @@ void lc_config_save(LcConfig *cfg)
     json_builder_add_boolean_value(b, cfg->auto_indent);
     json_builder_set_member_name(b, "auto_close");
     json_builder_add_boolean_value(b, cfg->auto_close);
+    json_builder_set_member_name(b, "vim_mode");
+    json_builder_add_boolean_value(b, cfg->vim_mode);
     json_builder_end_object(b);
 
     json_builder_set_member_name(b, "ui");

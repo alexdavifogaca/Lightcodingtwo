@@ -770,7 +770,7 @@ const gchar *lc_language_from_path(const gchar *path)
 const gchar *lc_language_name(const gchar *language)
 {
     gint idx = lang_index(language);
-    return idx >= 0 ? langs[idx].name : "Plain Text";
+    return idx >= 0 ? langs[idx].name : "Texto simples";
 }
 
 const gchar *lc_language_line_comment(const gchar *language)

@@ -15,6 +15,7 @@
 #define KEY_SAVE    "lc-qb-save"
 #define KEY_CURRENT "lc-qb-current"
 #define KEY_LSP     "lc-qb-lsp"
+#define KEY_VIM     "lc-qb-vim"
 
 static void block(GtkWidget *widget, const gchar *key, gboolean block_it)
 {
@@ -97,6 +98,15 @@ static void on_toggle(GtkToggleButton *button, gpointer data)
             if (ed && app->lsp)
                 lc_lsp_document_opened(app->lsp, ed);
         }
+    } else if (g_strcmp0(key, "vim") == 0) {
+        cfg->vim_mode = active;
+        gint pages = app->notebook ? gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook)) : 0;
+        for (gint i = 0; i < pages; i++) {
+            GtkWidget *child = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app->notebook), i);
+            LcEditor *ed = child ? g_object_get_data(G_OBJECT(child), "lc-editor") : NULL;
+            if (ed)
+                lc_editor_vim_sync(ed);
+        }
     }
     apply_and_save(app);
 }
@@ -145,7 +155,7 @@ GtkWidget *lc_quickbar_new(LcApp *app)
     app->quickbar = bar;
 
     GtkWidget *theme_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
-    GtkWidget *theme_label = gtk_label_new("Theme");
+    GtkWidget *theme_label = gtk_label_new("Tema");
     lc_gtk_add_css_class(theme_label, "lc-quick-label");
     GtkWidget *combo = gtk_combo_box_text_new();
     gtk_widget_set_size_request(combo, 130, -1);
@@ -166,10 +176,10 @@ GtkWidget *lc_quickbar_new(LcApp *app)
     gtk_widget_set_size_request(sep1, -1, 18);
     gtk_box_pack_start(GTK_BOX(bar), sep1, FALSE, FALSE, 2);
 
-    GtkWidget *font = add_spinner(app, bar, "Font", 6, 72,
+    GtkWidget *font = add_spinner(app, bar, "Fonte", 6, 72,
                                   app->config->font_size, KEY_FONT,
                                   G_CALLBACK(on_font_changed));
-    GtkWidget *tabs = add_spinner(app, bar, "Tabs", 1, 16,
+    GtkWidget *tabs = add_spinner(app, bar, "Tab", 1, 16,
                                   app->config->tab_width, KEY_TABS,
                                   G_CALLBACK(on_tabs_changed));
     g_object_set_data(G_OBJECT(bar), KEY_FONT, font);
@@ -179,28 +189,31 @@ GtkWidget *lc_quickbar_new(LcApp *app)
     gtk_widget_set_size_request(sep2, -1, 18);
     gtk_box_pack_start(GTK_BOX(bar), sep2, FALSE, FALSE, 2);
 
-    GtkWidget *lines = add_toggle(app, bar, "Lines", "Line numbers", "lines",
+    GtkWidget *lines = add_toggle(app, bar, "Linhas", "Números de linha", "lines",
                                   app->config->line_numbers);
-    GtkWidget *wrap = add_toggle(app, bar, "Wrap", "Word wrap", "wrap",
+    GtkWidget *wrap = add_toggle(app, bar, "Quebrar", "Quebra de linha", "wrap",
                                  app->config->word_wrap);
-    GtkWidget *save = add_toggle(app, bar, "Save", "Autosave", "save",
+    GtkWidget *save = add_toggle(app, bar, "Salvar", "Salvamento automático", "save",
                                  app->config->autosave);
-    GtkWidget *current = add_toggle(app, bar, "Line", "Highlight current line",
+    GtkWidget *current = add_toggle(app, bar, "Linha", "Destacar linha atual",
                                     "current", app->config->highlight_current_line);
-    GtkWidget *lsp = add_toggle(app, bar, "LSP", "Enable language servers", "lsp",
+    GtkWidget *lsp = add_toggle(app, bar, "LSP", "Ativar servidores de linguagem", "lsp",
                                 app->config->lsp_enabled);
+    GtkWidget *vim = add_toggle(app, bar, "Vim", "Navegação Vim (hjkl, i, Esc, dw, dd)",
+                                "vim", app->config->vim_mode);
     g_object_set_data(G_OBJECT(bar), KEY_LINES, lines);
     g_object_set_data(G_OBJECT(bar), KEY_WRAP, wrap);
     g_object_set_data(G_OBJECT(bar), KEY_SAVE, save);
     g_object_set_data(G_OBJECT(bar), KEY_CURRENT, current);
     g_object_set_data(G_OBJECT(bar), KEY_LSP, lsp);
+    g_object_set_data(G_OBJECT(bar), KEY_VIM, vim);
 
     GtkWidget *spacer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_widget_set_hexpand(spacer, TRUE);
     gtk_box_pack_start(GTK_BOX(bar), spacer, TRUE, TRUE, 0);
 
     GtkWidget *settings = lc_button_new_icon("preferences-system-symbolic",
-                                             "Full settings (Ctrl+,)");
+                                             "Configurações completas (Ctrl+,)");
     g_signal_connect(settings, "clicked", G_CALLBACK(settings_button_clicked), app);
     gtk_box_pack_end(GTK_BOX(bar), settings, FALSE, FALSE, 0);
     return bar;
@@ -246,6 +259,7 @@ void lc_quickbar_refresh(LcApp *app)
         { KEY_SAVE, app->config->autosave },
         { KEY_CURRENT, app->config->highlight_current_line },
         { KEY_LSP, app->config->lsp_enabled },
+        { KEY_VIM, app->config->vim_mode },
     };
     for (guint i = 0; i < G_N_ELEMENTS(toggles); i++) {
         GtkWidget *button = g_object_get_data(G_OBJECT(bar), toggles[i].key);

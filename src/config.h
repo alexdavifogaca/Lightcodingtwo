@@ -16,6 +16,7 @@ struct _LcConfig {
     guint tab_width;
     gboolean auto_indent;
     gboolean auto_close;
+    gboolean vim_mode;
     gint sidebar_width;
     gint panel_height;
     gboolean show_sidebar;

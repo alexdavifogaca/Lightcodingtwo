@@ -69,6 +69,7 @@ struct _LcApp {
     GtkListStore *problems_store;
 
     GtkWidget *statusbar;
+    GtkWidget *status_mode;
     GtkWidget *status_pos;
     GtkWidget *status_lang;
     GtkWidget *status_lsp;

@@ -282,7 +282,7 @@ static void show_completion(LcLspClient *c, LspRequest *req, JsonNode *result)
     } else if (result && JSON_NODE_HOLDS_ARRAY(result))
         array = json_node_get_array(result);
     if (!array || json_array_get_length(array) == 0) {
-        lc_app_status(app, "No completions available");
+        lc_app_status(app, "Nenhuma sugestão disponível");
         return;
     }
     GPtrArray *items = g_ptr_array_new_with_free_func((GDestroyNotify)item_free);
@@ -408,7 +408,7 @@ static void show_hover(LcLspClient *c, LspRequest *req, JsonNode *result)
     gchar *text = hover_text(result);
     if (!text || !*text) {
         g_free(text);
-        lc_app_status(c->mgr->app, "No hover information");
+        lc_app_status(c->mgr->app, "Sem informações rápidas");
         return;
     }
     LcEditor *ed = req->path ? lc_app_find_editor(c->mgr->app, req->path) : NULL;
@@ -456,12 +456,12 @@ static void show_definition(LcLspClient *c, JsonNode *result)
         }
     }
     if (!location) {
-        lc_app_status(c->mgr->app, "No definition found");
+        lc_app_status(c->mgr->app, "Definição não encontrada");
         return;
     }
     gchar *path = uri_to_path(json_str(location, "uri"));
     if (!path) {
-        lc_app_status(c->mgr->app, "Definition has no file");
+        lc_app_status(c->mgr->app, "A definição não possui arquivo");
         return;
     }
     gint line = 0;
@@ -549,7 +549,7 @@ static void handle_response(LcLspClient *c, JsonObject *msg)
                 lsp_document_opened_send(c, ed);
             g_free(path);
         }
-        lc_app_status(c->mgr->app, "LSP ready: %s", c->language);
+        lc_app_status(c->mgr->app, "LSP pronto: %s", c->language);
         lc_app_update_status(c->mgr->app);
     } else if (g_strcmp0(req->kind, "completion") == 0) {
         show_completion(c, req, result);
@@ -589,7 +589,7 @@ static gboolean lsp_dispatch(gpointer data)
         if (item == &eof_sentinel) {
             if (!c->dead) {
                 c->dead = TRUE;
-                lc_app_status(c->mgr->app, "LSP disconnected: %s", c->language);
+                lc_app_status(c->mgr->app, "LSP desconectado: %s", c->language);
                 lc_app_update_status(c->mgr->app);
             }
             break;
@@ -692,7 +692,7 @@ static LcLspClient *lsp_client_for(LcLspManager *mgr, LcEditor *ed)
     gchar **argv = NULL;
     GError *err = NULL;
     if (!g_shell_parse_argv(command, &argc, &argv, &err)) {
-        lc_app_status(mgr->app, "Invalid LSP command for %s: %s", language,
+        lc_app_status(mgr->app, "Comando LSP inválido para %s: %s", language,
                       err ? err->message : "error");
         g_clear_error(&err);
         g_hash_table_add(mgr->failed, g_strdup(language));
@@ -709,8 +709,8 @@ static LcLspClient *lsp_client_for(LcLspManager *mgr, LcEditor *ed)
     g_strfreev(argv);
     g_object_unref(launcher);
     if (!proc) {
-        lc_app_status(mgr->app, "LSP server unavailable for %s: %s", language,
-                      err ? err->message : "unknown error");
+        lc_app_status(mgr->app, "Servidor LSP indisponível para %s: %s", language,
+                      err ? err->message : "erro desconhecido");
         g_clear_error(&err);
         g_hash_table_add(mgr->failed, g_strdup(language));
         return NULL;
@@ -730,7 +730,7 @@ static LcLspClient *lsp_client_for(LcLspManager *mgr, LcEditor *ed)
     client->thread = g_thread_new("lightcode-lsp", reader_thread, client);
     g_hash_table_insert(mgr->clients, g_strdup(language), client);
     send_initialize(client);
-    lc_app_status(mgr->app, "Starting LSP: %s", language);
+    lc_app_status(mgr->app, "Iniciando LSP: %s", language);
     lc_app_update_status(mgr->app);
     return client;
 }
@@ -796,7 +796,7 @@ void lc_lsp_restart(LcLspManager *mgr)
         lsp_client_free(value);
     g_hash_table_remove_all(mgr->clients);
     g_hash_table_remove_all(mgr->failed);
-    lc_app_status(mgr->app, "LSP servers restarted");
+    lc_app_status(mgr->app, "Servidores LSP reiniciados");
     lc_app_update_status(mgr->app);
 }
 
@@ -919,7 +919,7 @@ static void lsp_position_request(LcLspManager *mgr, LcEditor *ed,
     LcLspClient *c = lsp_client_for(mgr, ed);
     if (!c || !c->initialized) {
         if (c)
-            lc_app_status(mgr->app, "LSP is still starting");
+            lc_app_status(mgr->app, "O LSP ainda está iniciando");
         return;
     }
     const gchar *path = lc_editor_path(ed);

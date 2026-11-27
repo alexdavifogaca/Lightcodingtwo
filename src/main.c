@@ -48,10 +48,10 @@ int main(int argc, char **argv)
     }
     if (argc == 2 && (g_strcmp0(argv[1], "--help") == 0 ||
                       g_strcmp0(argv[1], "-h") == 0)) {
-        g_print("Usage: lightcode [FILE…]\n\n"
-                "A lightweight, hackable development environment.\n"
+        g_print("Uso: lightcode [ARQUIVO…]\n\n"
+                "Um ambiente de desenvolvimento leve e hackável.\n"
                 "Config:  ~/.config/lightcode/config.json\n"
-                "Themes:  ~/.config/lightcode/themes/*.json\n"
+                "Temas:   ~/.config/lightcode/themes/*.json\n"
                 "Plugins: ~/.local/share/lightcode/plugins/\n");
         return 0;
     }

@@ -5,7 +5,7 @@
 #include <string.h>
 
 static const LcTheme builtin_midnight = {
-    .id = "midnight", .name = "Midnight", .dark = TRUE,
+    .id = "midnight", .name = "Meia-noite", .dark = TRUE,
     .bg = "#0d1017", .fg = "#c8d3e0", .muted = "#7b8798",
     .panel = "#131822", .border = "#1e2532",
     .accent = "#6cb6ff", .accent2 = "#a78bfa",
@@ -33,7 +33,7 @@ static const LcTheme builtin_nord = {
 };
 
 static const LcTheme builtin_dawn = {
-    .id = "dawn", .name = "Dawn", .dark = FALSE,
+    .id = "dawn", .name = "Amanhecer", .dark = FALSE,
     .bg = "#fafafa", .fg = "#2b303b", .muted = "#6b7280",
     .panel = "#f0f0f2", .border = "#dcdce2",
     .accent = "#3b6ef5", .accent2 = "#7c3aed",
@@ -47,7 +47,7 @@ static const LcTheme builtin_dawn = {
 };
 
 static const LcTheme builtin_ember = {
-    .id = "ember", .name = "Ember", .dark = TRUE,
+    .id = "ember", .name = "Brasa", .dark = TRUE,
     .bg = "#1a1512", .fg = "#e8ddd2", .muted = "#9c8b7c",
     .panel = "#221b17", .border = "#332820",
     .accent = "#f59e0b", .accent2 = "#fb7185",
@@ -61,7 +61,7 @@ static const LcTheme builtin_ember = {
 };
 
 static const LcTheme builtin_ocean = {
-    .id = "ocean", .name = "Ocean", .dark = TRUE,
+    .id = "ocean", .name = "Oceano", .dark = TRUE,
     .bg = "#0b1220", .fg = "#cfe3f7", .muted = "#7b90ab",
     .panel = "#111a2b", .border = "#1c2b44",
     .accent = "#38bdf8", .accent2 = "#818cf8",
@@ -405,8 +405,8 @@ gchar *lc_theme_css(LcTheme *t)
         "  padding: 5px 8px; color: @lc_fg; caret-color: @lc_accent; }\n"
         "entry:focus { border-color: @lc_accent; }\n"
         "entry selection { background: @lc_selection; color: @lc_fg; }\n"
-        "textview { background: @lc_bg; color: @lc_fg; }\n"
-        "textview text { background: @lc_bg; color: @lc_fg; }\n"
+        "textview { background: @lc_bg; color: @lc_fg; caret-color: @lc_accent; }\n"
+        "textview text { background: @lc_bg; color: @lc_fg; caret-color: @lc_accent; }\n"
         "textview border { background: @lc_bg; }\n"
         "scrolledwindow { border: none; }\n"
         "scrollbar { background: transparent; border: none; }\n"

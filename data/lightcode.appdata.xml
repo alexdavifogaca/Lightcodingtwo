@@ -4,11 +4,12 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
   <name>LightCode</name>
-  <summary>A lightweight, hackable development environment</summary>
+  <summary>Um ambiente de desenvolvimento leve e hackável</summary>
   <description>
-    <p>LightCode is a small C/GTK3 editor with a VTE terminal, JSON
-    configuration, Lua plugins, themes, an integrated language runner and an
-    LSP client for diagnostics, completion, hover and go-to-definition.</p>
+    <p>LightCode é um pequeno editor em C/GTK3 com terminal VTE,
+    configuração em JSON, plugins em Lua, temas, executor de linguagens
+    integrado e cliente LSP com diagnósticos, completar código, informações
+    rápidas e ir para definição.</p>
   </description>
   <launchable type="desktop-id">lightcode.desktop</launchable>
   <url type="homepage">https://github.com/lightcode</url>

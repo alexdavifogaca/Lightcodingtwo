@@ -59,7 +59,7 @@ static LcPlugin *lua_plugin(lua_State *L)
 static void report_lua_error(LcPlugin *p, lua_State *L)
 {
     const gchar *msg = lua_tostring(L, -1);
-    lc_app_status(p->mgr->app, "Plugin %s: %s", p->id, msg ? msg : "unknown error");
+    lc_app_status(p->mgr->app, "Plugin %s: %s", p->id, msg ? msg : "erro desconhecido");
     lua_pop(L, 1);
 }
 
@@ -498,7 +498,7 @@ static void on_reload_clicked(GtkButton *button, gpointer data)
     PluginDialog *ctx = data;
     lc_plugins_load_all(ctx->app->plugins);
     fill_store(ctx);
-    lc_app_status(ctx->app, "Plugins reloaded");
+    lc_app_status(ctx->app, "Plugins recarregados");
 }
 
 static void on_folder_clicked(GtkButton *button, gpointer data)
@@ -510,8 +510,8 @@ static void on_folder_clicked(GtkButton *button, gpointer data)
     gchar *uri = g_filename_to_uri(dir, NULL, &err);
     if (uri && !gtk_show_uri_on_window(GTK_WINDOW(app->window), uri,
                                        GDK_CURRENT_TIME, &err)) {
-        lc_app_status(app, "Could not open plugins folder: %s",
-                      err ? err->message : "unknown error");
+        lc_app_status(app, "Não foi possível abrir a pasta de plugins: %s",
+                      err ? err->message : "erro desconhecido");
         g_clear_error(&err);
     }
     g_free(uri);
@@ -539,10 +539,10 @@ static void on_new_clicked(GtkButton *button, gpointer data)
     PluginDialog *ctx = data;
     GtkWidget *dlg = gtk_dialog_new_with_buttons("New Plugin",
         GTK_WINDOW(ctx->dialog), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-        "_Cancel", GTK_RESPONSE_CANCEL, "_Create", GTK_RESPONSE_ACCEPT, NULL);
+        "_Cancelar", GTK_RESPONSE_CANCEL, "_Criar", GTK_RESPONSE_ACCEPT, NULL);
     GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dlg));
     gtk_container_set_border_width(GTK_CONTAINER(content), 14);
-    GtkWidget *label = gtk_label_new("Plugin name:");
+    GtkWidget *label = gtk_label_new("Nome do plugin:");
     gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
     gtk_box_pack_start(GTK_BOX(content), label, FALSE, FALSE, 0);
     GtkWidget *entry = gtk_entry_new();
@@ -573,7 +573,7 @@ static void on_new_clicked(GtkButton *button, gpointer data)
         "  \"id\": \"%s\",\n"
         "  \"name\": \"%s\",\n"
         "  \"version\": \"0.1.0\",\n"
-        "  \"author\": \"You\",\n"
+        "  \"author\": \"Você\",\n"
         "  \"description\": \"A LightCode Lua plugin.\",\n"
         "  \"main\": \"init.lua\",\n"
         "  \"enabled\": true\n"
@@ -588,14 +588,14 @@ static void on_new_clicked(GtkButton *button, gpointer data)
         "end)\n", name, command_id, name, name);
     if (!g_file_set_contents(manifest, manifest_text, -1, &err) ||
         !g_file_set_contents(script, script_text, -1, &err)) {
-        lc_app_status(ctx->app, "Could not create plugin: %s",
-                      err ? err->message : "unknown error");
+        lc_app_status(ctx->app, "Não foi possível criar o plugin: %s",
+                      err ? err->message : "erro desconhecido");
         g_clear_error(&err);
     } else {
         lc_config_set_plugin_enabled(ctx->app->config, id, TRUE);
         lc_plugins_load_all(ctx->app->plugins);
         fill_store(ctx);
-        lc_app_status(ctx->app, "Plugin created: %s", name);
+        lc_app_status(ctx->app, "Plugin criado: %s", name);
     }
     g_free(manifest_text);
     g_free(script_text);
@@ -616,9 +616,9 @@ static void build_plugin_list(PluginDialog *ctx)
     GtkCellRenderer *toggle = gtk_cell_renderer_toggle_new();
     g_signal_connect(toggle, "toggled", G_CALLBACK(on_enabled_toggled), ctx);
     GtkTreeViewColumn *col = gtk_tree_view_column_new_with_attributes(
-        "On", toggle, "active", P_COL_ENABLED, NULL);
+        "Ativo", toggle, "active", P_COL_ENABLED, NULL);
     gtk_tree_view_append_column(GTK_TREE_VIEW(view), col);
-    const gchar *titles[] = { "Name", "ID", "Version", "Description" };
+    const gchar *titles[] = { "Nome", "ID", "Versão", "Descrição" };
     for (gint i = 0; i < 4; i++) {
         GtkCellRenderer *text = gtk_cell_renderer_text_new();
         col = gtk_tree_view_column_new_with_attributes(titles[i], text,
@@ -642,17 +642,17 @@ void lc_plugins_dialog(LcApp *app)
         return;
     PluginDialog ctx = { 0 };
     ctx.app = app;
-    GtkWidget *dlg = gtk_dialog_new_with_buttons("Plugin Manager",
+    GtkWidget *dlg = gtk_dialog_new_with_buttons("Gerenciador de plugins",
         GTK_WINDOW(app->window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-        "_Close", GTK_RESPONSE_CLOSE, NULL);
+        "_Fechar", GTK_RESPONSE_CLOSE, NULL);
     ctx.dialog = dlg;
     gtk_window_set_default_size(GTK_WINDOW(dlg), 680, 440);
     GtkWidget *area = gtk_dialog_get_content_area(GTK_DIALOG(dlg));
 
     GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    GtkWidget *newb = gtk_button_new_with_label("New Plugin…");
-    GtkWidget *reload = gtk_button_new_with_label("Reload");
-    GtkWidget *folder = gtk_button_new_with_label("Open Plugins Folder");
+    GtkWidget *newb = gtk_button_new_with_label("Novo plugin…");
+    GtkWidget *reload = gtk_button_new_with_label("Recarregar");
+    GtkWidget *folder = gtk_button_new_with_label("Abrir pasta de plugins");
     g_signal_connect(newb, "clicked", G_CALLBACK(on_new_clicked), &ctx);
     g_signal_connect(reload, "clicked", G_CALLBACK(on_reload_clicked), &ctx);
     g_signal_connect(folder, "clicked", G_CALLBACK(on_folder_clicked), app);

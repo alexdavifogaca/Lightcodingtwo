@@ -29,6 +29,10 @@ struct _LcEditor {
     gint gutter_width;
     gchar *search_text;
     gint last_cursor_line;
+    gboolean vim_insert;
+    gchar vim_operator;
+    gint vim_desired_col;
+    gchar *vim_yank;
 };
 
 static void update_current_line(LcEditor *ed);
@@ -183,6 +187,8 @@ void lc_editor_apply_settings(LcEditor *ed)
     gtk_widget_override_font(ed->view, ed->font);
     G_GNUC_END_IGNORE_DEPRECATIONS
 
+    gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(ed->view), TRUE);
+    gtk_text_view_set_overwrite(GTK_TEXT_VIEW(ed->view), FALSE);
     gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(ed->view),
         cfg->word_wrap ? GTK_WRAP_WORD_CHAR : GTK_WRAP_NONE);
     gtk_text_view_set_left_margin(GTK_TEXT_VIEW(ed->view), 10);
@@ -288,10 +294,10 @@ static gboolean autosave_cb(gpointer data)
     GError *err = NULL;
     if (lc_editor_save(ed, NULL, &err)) {
         gchar *base = g_path_get_basename(ed->path);
-        lc_app_status(ed->app, "Autosaved %s", base);
+        lc_app_status(ed->app, "Salvo automaticamente %s", base);
         g_free(base);
     } else {
-        lc_app_status(ed->app, "Autosave failed: %s", err ? err->message : "unknown error");
+        lc_app_status(ed->app, "Falha no autosave: %s", err ? err->message : "erro desconhecido");
         g_clear_error(&err);
     }
     return G_SOURCE_REMOVE;
@@ -435,6 +441,334 @@ static gboolean auto_close_char(LcEditor *ed, gunichar c)
     return TRUE;
 }
 
+/* ---- modo Vim (navegação e comandos básicos) ---- */
+
+static gboolean vim_active(LcEditor *ed)
+{
+    return ed->app->config->vim_mode;
+}
+
+static void vim_set_insert(LcEditor *ed, gboolean insert)
+{
+    ed->vim_insert = insert;
+    ed->vim_operator = 0;
+    lc_app_update_status(ed->app);
+}
+
+static void vim_iter(LcEditor *ed, GtkTextIter *it)
+{
+    gtk_text_buffer_get_iter_at_mark(ed->buffer, it,
+                                     gtk_text_buffer_get_insert(ed->buffer));
+}
+
+static void vim_go(LcEditor *ed, GtkTextIter *it)
+{
+    gtk_text_buffer_place_cursor(ed->buffer, it);
+    gtk_text_view_scroll_to_mark(GTK_TEXT_VIEW(ed->view),
+                                 gtk_text_buffer_get_insert(ed->buffer),
+                                 0.0, FALSE, 0.0, 0.0);
+    ed->vim_desired_col = gtk_text_iter_get_line_offset(it);
+}
+
+static void vim_move_chars(LcEditor *ed, gint amount)
+{
+    GtkTextIter it;
+    vim_iter(ed, &it);
+    if (amount > 0) {
+        for (gint i = 0; i < amount; i++)
+            if (!gtk_text_iter_forward_char(&it))
+                break;
+    } else {
+        for (gint i = 0; i > amount; i--)
+            if (!gtk_text_iter_backward_char(&it))
+                break;
+    }
+    vim_go(ed, &it);
+}
+
+static void vim_move_vertical(LcEditor *ed, gint delta)
+{
+    GtkTextIter it;
+    vim_iter(ed, &it);
+    gint line = gtk_text_iter_get_line(&it);
+    gint last = gtk_text_buffer_get_line_count(ed->buffer) - 1;
+    gint target = CLAMP(line + delta, 0, last);
+    gtk_text_buffer_get_iter_at_line(ed->buffer, &it, target);
+    gint offset = 0;
+    GtkTextIter end = it;
+    gtk_text_iter_forward_to_line_end(&end);
+    offset = gtk_text_iter_get_line_offset(&end);
+    gtk_text_iter_set_line_offset(&it, MIN(ed->vim_desired_col, offset));
+    vim_go(ed, &it);
+}
+
+static void vim_line_bounds(LcEditor *ed, GtkTextIter *start, GtkTextIter *end,
+                            gboolean with_newline)
+{
+    vim_iter(ed, start);
+    gtk_text_iter_set_line_offset(start, 0);
+    *end = *start;
+    gtk_text_iter_forward_to_line_end(end);
+    if (with_newline && !gtk_text_iter_is_end(end))
+        gtk_text_iter_forward_char(end);
+}
+
+static void vim_delete_range(LcEditor *ed, GtkTextIter *start, GtkTextIter *end)
+{
+    gtk_text_buffer_delete(ed->buffer, start, end);
+    vim_go(ed, start);
+}
+
+static void vim_delete_line(LcEditor *ed)
+{
+    GtkTextIter start, end;
+    vim_line_bounds(ed, &start, &end, TRUE);
+    vim_delete_range(ed, &start, &end);
+}
+
+static gchar *vim_indent_of_line(LcEditor *ed, GtkTextIter *it)
+{
+    GtkTextIter start = *it;
+    gtk_text_iter_set_line_offset(&start, 0);
+    GtkTextIter end = start;
+    gunichar c;
+    while ((c = gtk_text_iter_get_char(&end)) == ' ' || c == '\t')
+        gtk_text_iter_forward_char(&end);
+    return gtk_text_buffer_get_text(ed->buffer, &start, &end, FALSE);
+}
+
+static void vim_yank_line(LcEditor *ed)
+{
+    GtkTextIter start, end;
+    vim_line_bounds(ed, &start, &end, FALSE);
+    g_free(ed->vim_yank);
+    ed->vim_yank = gtk_text_buffer_get_text(ed->buffer, &start, &end, FALSE);
+}
+
+static void vim_paste_line(LcEditor *ed, gboolean before)
+{
+    if (!ed->vim_yank)
+        return;
+    GtkTextIter pos;
+    vim_iter(ed, &pos);
+    gtk_text_iter_set_line_offset(&pos, 0);
+    if (!before)
+        gtk_text_iter_forward_line(&pos);
+    gchar *text = g_strdup_printf("%s\n", ed->vim_yank);
+    gtk_text_buffer_insert(ed->buffer, &pos, text, -1);
+    g_free(text);
+    vim_go(ed, &pos);
+}
+
+static void vim_open_line(LcEditor *ed, gboolean below)
+{
+    GtkTextIter start, end;
+    vim_line_bounds(ed, &start, &end, FALSE);
+    gchar *indent = vim_indent_of_line(ed, &start);
+    gint offset = gtk_text_iter_get_offset(below ? &end : &start);
+    GtkTextIter at;
+    gtk_text_buffer_insert(ed->buffer, below ? &end : &start, "\n", 1);
+    gtk_text_buffer_get_iter_at_offset(ed->buffer, &at,
+                                       below ? offset + 1 : offset);
+    gtk_text_buffer_insert(ed->buffer, &at, indent, -1);
+    gtk_text_buffer_place_cursor(ed->buffer, &at);
+    vim_go(ed, &at);
+    g_free(indent);
+    vim_set_insert(ed, TRUE);
+}
+
+static void vim_delete_word(LcEditor *ed)
+{
+    GtkTextIter start, end;
+    vim_iter(ed, &start);
+    end = start;
+    gunichar c = gtk_text_iter_get_char(&end);
+    gboolean word = g_ascii_isalnum((gchar)c) || c == '_';
+    if (word) {
+        while ((c = gtk_text_iter_get_char(&end)) &&
+               (g_ascii_isalnum((gchar)c) || c == '_'))
+            gtk_text_iter_forward_char(&end);
+        while ((c = gtk_text_iter_get_char(&end)) && (c == ' ' || c == '\t'))
+            gtk_text_iter_forward_char(&end);
+    } else {
+        while ((c = gtk_text_iter_get_char(&end)) && c != ' ' && c != '\t' && c != '\n')
+            gtk_text_iter_forward_char(&end);
+        while ((c = gtk_text_iter_get_char(&end)) && (c == ' ' || c == '\t'))
+            gtk_text_iter_forward_char(&end);
+    }
+    vim_delete_range(ed, &start, &end);
+}
+
+static void vim_change_line(LcEditor *ed)
+{
+    GtkTextIter start, end;
+    vim_line_bounds(ed, &start, &end, FALSE);
+    gchar *indent = vim_indent_of_line(ed, &start);
+    gint offset = gtk_text_iter_get_offset(&start);
+    gtk_text_buffer_delete(ed->buffer, &start, &end);
+    gtk_text_buffer_get_iter_at_offset(ed->buffer, &start, offset);
+    gtk_text_buffer_insert(ed->buffer, &start, indent, -1);
+    gtk_text_buffer_place_cursor(ed->buffer, &start);
+    vim_go(ed, &start);
+    g_free(indent);
+    vim_set_insert(ed, TRUE);
+}
+
+static void vim_move_word(LcEditor *ed, gboolean forward)
+{
+    GtkTextIter it;
+    vim_iter(ed, &it);
+    gunichar c;
+    if (forward) {
+        while ((c = gtk_text_iter_get_char(&it)) &&
+               (g_ascii_isalnum((gchar)c) || c == '_'))
+            gtk_text_iter_forward_char(&it);
+        while ((c = gtk_text_iter_get_char(&it)) && (c == ' ' || c == '\t'))
+            gtk_text_iter_forward_char(&it);
+        if (c == '\n')
+            gtk_text_iter_forward_char(&it);
+    } else {
+        while (gtk_text_iter_backward_char(&it)) {
+            c = gtk_text_iter_get_char(&it);
+            if (c == ' ' || c == '\t' || c == '\n')
+                break;
+        }
+        while (gtk_text_iter_backward_char(&it)) {
+            c = gtk_text_iter_get_char(&it);
+            if (c != ' ' && c != '\t' && c != '\n')
+                break;
+        }
+        gtk_text_iter_forward_char(&it);
+    }
+    vim_go(ed, &it);
+}
+
+static gboolean vim_normal_key(LcEditor *ed, GdkEventKey *event)
+{
+    guint key = event->keyval;
+    gchar op = ed->vim_operator;
+    ed->vim_operator = 0;
+
+    if (op) {
+        switch (key) {
+        case GDK_KEY_d:
+            if (op == 'd') vim_delete_line(ed);
+            return TRUE;
+        case GDK_KEY_c:
+            if (op == 'c') vim_change_line(ed);
+            return TRUE;
+        case GDK_KEY_y:
+            if (op == 'y') vim_yank_line(ed);
+            return TRUE;
+        case GDK_KEY_w:
+            if (op == 'd') vim_delete_word(ed);
+            else if (op == 'c') { vim_delete_word(ed); vim_set_insert(ed, TRUE); }
+            else if (op == 'y') {
+                GtkTextIter a, z;
+                vim_iter(ed, &a); z = a;
+                gunichar c;
+                while ((c = gtk_text_iter_get_char(&z)) &&
+                       (g_ascii_isalnum((gchar)c) || c == '_'))
+                    gtk_text_iter_forward_char(&z);
+                while ((c = gtk_text_iter_get_char(&z)) && (c == ' ' || c == '\t'))
+                    gtk_text_iter_forward_char(&z);
+                g_free(ed->vim_yank);
+                ed->vim_yank = gtk_text_buffer_get_text(ed->buffer, &a, &z, FALSE);
+            }
+            return TRUE;
+        case GDK_KEY_dollar: {
+            GtkTextIter a, z;
+            vim_iter(ed, &a); z = a;
+            gtk_text_iter_forward_to_line_end(&z);
+            if (op == 'd') vim_delete_range(ed, &a, &z);
+            else if (op == 'c') { vim_delete_range(ed, &a, &z); vim_set_insert(ed, TRUE); }
+            return TRUE;
+        }
+        case GDK_KEY_0: {
+            GtkTextIter a, z;
+            vim_iter(ed, &a); z = a;
+            gtk_text_iter_set_line_offset(&z, 0);
+            if (op == 'd') vim_delete_range(ed, &z, &a);
+            else if (op == 'c') { vim_delete_range(ed, &z, &a); vim_set_insert(ed, TRUE); }
+            return TRUE;
+        }
+        case GDK_KEY_h:
+        case GDK_KEY_l: {
+            GtkTextIter a, z;
+            vim_iter(ed, &a); z = a;
+            if (key == GDK_KEY_h) gtk_text_iter_backward_char(&z);
+            else gtk_text_iter_forward_char(&z);
+            GtkTextIter first = a, second = z;
+            if (gtk_text_iter_compare(&first, &second) > 0) {
+                first = z; second = a;
+            }
+            if (op == 'd') vim_delete_range(ed, &first, &second);
+            else if (op == 'c') { vim_delete_range(ed, &first, &second); vim_set_insert(ed, TRUE); }
+            return TRUE;
+        }
+        default:
+            return TRUE;
+        }
+    }
+
+    switch (key) {
+    case GDK_KEY_h: vim_move_chars(ed, -1); return TRUE;
+    case GDK_KEY_l: vim_move_chars(ed, 1); return TRUE;
+    case GDK_KEY_j: vim_move_vertical(ed, 1); return TRUE;
+    case GDK_KEY_k: vim_move_vertical(ed, -1); return TRUE;
+    case GDK_KEY_w: vim_move_word(ed, TRUE); return TRUE;
+    case GDK_KEY_b: vim_move_word(ed, FALSE); return TRUE;
+    case GDK_KEY_0: {
+        GtkTextIter it; vim_iter(ed, &it);
+        gtk_text_iter_set_line_offset(&it, 0);
+        vim_go(ed, &it); return TRUE;
+    }
+    case GDK_KEY_asciicircum: {
+        GtkTextIter it; vim_iter(ed, &it);
+        gtk_text_iter_set_line_offset(&it, 0);
+        gunichar c;
+        while ((c = gtk_text_iter_get_char(&it)) == ' ' || c == '\t')
+            gtk_text_iter_forward_char(&it);
+        vim_go(ed, &it); return TRUE;
+    }
+    case GDK_KEY_dollar: {
+        GtkTextIter it; vim_iter(ed, &it);
+        gtk_text_iter_forward_to_line_end(&it);
+        vim_go(ed, &it); return TRUE;
+    }
+    case GDK_KEY_i: vim_set_insert(ed, TRUE); return TRUE;
+    case GDK_KEY_a: vim_move_chars(ed, 1); vim_set_insert(ed, TRUE); return TRUE;
+    case GDK_KEY_I: {
+        GtkTextIter it; vim_iter(ed, &it);
+        gtk_text_iter_set_line_offset(&it, 0);
+        gunichar c;
+        while ((c = gtk_text_iter_get_char(&it)) == ' ' || c == '\t')
+            gtk_text_iter_forward_char(&it);
+        vim_go(ed, &it); vim_set_insert(ed, TRUE); return TRUE;
+    }
+    case GDK_KEY_A: {
+        GtkTextIter it; vim_iter(ed, &it);
+        gtk_text_iter_forward_to_line_end(&it);
+        vim_go(ed, &it); vim_set_insert(ed, TRUE); return TRUE;
+    }
+    case GDK_KEY_o: vim_open_line(ed, TRUE); return TRUE;
+    case GDK_KEY_O: vim_open_line(ed, FALSE); return TRUE;
+    case GDK_KEY_x: {
+        GtkTextIter a, z;
+        vim_iter(ed, &a); z = a;
+        gtk_text_iter_forward_char(&z);
+        vim_delete_range(ed, &a, &z); return TRUE;
+    }
+    case GDK_KEY_d: ed->vim_operator = 'd'; return TRUE;
+    case GDK_KEY_c: ed->vim_operator = 'c'; return TRUE;
+    case GDK_KEY_y: ed->vim_operator = 'y'; return TRUE;
+    case GDK_KEY_p: vim_paste_line(ed, FALSE); return TRUE;
+    case GDK_KEY_P: vim_paste_line(ed, TRUE); return TRUE;
+    default:
+        return TRUE;
+    }
+}
+
 static gboolean on_key_press(GtkWidget *widget, GdkEventKey *event, gpointer data)
 {
     LcEditor *ed = data;
@@ -445,12 +779,14 @@ static gboolean on_key_press(GtkWidget *widget, GdkEventKey *event, gpointer dat
         lc_editor_toggle_comment(ed);
         return TRUE;
     }
-    if (!ctrl && !alt && (event->keyval == GDK_KEY_Return || event->keyval == GDK_KEY_KP_Enter)) {
-        if (ed->app->config->auto_indent) {
-            insert_indent(ed);
+    if (vim_active(ed)) {
+        if (event->keyval == GDK_KEY_Escape ||
+            (ctrl && event->keyval == GDK_KEY_bracketleft)) {
+            vim_set_insert(ed, FALSE);
             return TRUE;
         }
-        return FALSE;
+        if (!ed->vim_insert && !ctrl && !alt)
+            return vim_normal_key(ed, event);
     }
     if (event->keyval == GDK_KEY_Tab || event->keyval == GDK_KEY_ISO_Left_Tab) {
         if (event->keyval == GDK_KEY_ISO_Left_Tab || (event->state & GDK_SHIFT_MASK))
@@ -458,6 +794,13 @@ static gboolean on_key_press(GtkWidget *widget, GdkEventKey *event, gpointer dat
         else
             insert_tab(ed);
         return TRUE;
+    }
+    if (!ctrl && !alt && (event->keyval == GDK_KEY_Return || event->keyval == GDK_KEY_KP_Enter)) {
+        if (ed->app->config->auto_indent) {
+            insert_indent(ed);
+            return TRUE;
+        }
+        return FALSE;
     }
     if (!ctrl && !alt && ed->app->config->auto_close) {
         gunichar c = gdk_keyval_to_unicode(event->keyval);
@@ -513,7 +856,7 @@ LcEditor *lc_editor_new(LcApp *app, const gchar *path)
         GError *err = NULL;
         gchar *data = lc_file_read(path, &len, &err);
         if (!data) {
-            lc_app_status(app, "Could not open %s: %s", path, err ? err->message : "error");
+            lc_app_status(app, "Não foi possível abrir %s: %s", path, err ? err->message : "error");
             g_clear_error(&err);
             ed->loading = FALSE;
             gtk_widget_destroy(ed->container);
@@ -551,10 +894,36 @@ LcEditor *lc_editor_new(LcApp *app, const gchar *path)
     return ed;
 }
 
+gboolean lc_editor_vim_active(LcEditor *ed)
+{
+    return ed && vim_active(ed);
+}
+
+gboolean lc_editor_vim_insert(LcEditor *ed)
+{
+    return ed && vim_active(ed) && ed->vim_insert;
+}
+
+void lc_editor_vim_set_insert(LcEditor *ed, gboolean insert)
+{
+    if (ed && vim_active(ed))
+        vim_set_insert(ed, insert);
+}
+
+void lc_editor_vim_sync(LcEditor *ed)
+{
+    if (!ed)
+        return;
+    ed->vim_operator = 0;
+    ed->vim_insert = vim_active(ed) ? FALSE : TRUE;
+    lc_app_update_status(ed->app);
+}
+
 void lc_editor_free(LcEditor *ed)
 {
     if (!ed)
         return;
+    g_free(ed->vim_yank);
     if (ed->highlight_timeout)
         g_source_remove(ed->highlight_timeout);
     if (ed->autosave_timeout)
@@ -578,14 +947,14 @@ const gchar *lc_editor_display_name(LcEditor *ed)
     if (!ed)
         return "LightCode";
     if (!ed->path)
-        return "Untitled";
+        return "Sem título";
     const gchar *base = strrchr(ed->path, '/');
     return base ? base + 1 : ed->path;
 }
 
 const gchar *lc_editor_language_name(LcEditor *ed)
 {
-    return ed ? lc_language_name(ed->language) : "Plain Text";
+    return ed ? lc_language_name(ed->language) : "Texto simples";
 }
 
 gboolean lc_editor_is_modified(LcEditor *ed) { return ed && ed->modified; }
@@ -659,12 +1028,12 @@ void lc_editor_refresh_highlight(LcEditor *ed)
 gboolean lc_editor_save(LcEditor *ed, const gchar *path, GError **error)
 {
     if (!ed) {
-        g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "No editor");
+        g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "Nenhum editor");
         return FALSE;
     }
     gchar *target = path && *path ? g_canonicalize_filename(path, NULL) : g_strdup(ed->path);
     if (!target) {
-        g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "No file name");
+        g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "Sem nome de arquivo");
         return FALSE;
     }
     gchar *text = lc_editor_get_text(ed);

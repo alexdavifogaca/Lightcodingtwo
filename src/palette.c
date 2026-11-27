@@ -67,7 +67,7 @@ static void refill(LcApp *app)
             LcTheme *theme = g_ptr_array_index(app->themes, i);
             if (matches(theme->name, query) || matches(theme->id, query)) {
                 gchar *detail = theme == app->theme
-                    ? g_strdup_printf("Theme · %s · active", theme->id)
+                    ? g_strdup_printf("Tema · %s · ativo", theme->id)
                     : g_strdup_printf("Theme · %s", theme->id);
                 add_row(app, theme->name, detail, ROW_THEME, theme->id);
                 g_free(detail);
@@ -79,15 +79,15 @@ static void refill(LcApp *app)
         for (guint i = 0; i < app->palette_files->len; i++) {
             const gchar *rel = g_ptr_array_index(app->palette_files, i);
             if (matches(rel, query))
-                add_row(app, rel, "File", ROW_FILE, rel);
+                add_row(app, rel, "Arquivo", ROW_FILE, rel);
         }
     } else {
         for (guint i = 0; i < app->command_order->len; i++) {
             LcCommand *cmd = g_ptr_array_index(app->command_order, i);
             if (matches(cmd->title, query) || matches(cmd->id, query)) {
                 gchar *detail = cmd->accel && *cmd->accel
-                    ? g_strdup_printf("Command  ·  %s", cmd->accel)
-                    : g_strdup("Command");
+                    ? g_strdup_printf("Comando  ·  %s", cmd->accel)
+                    : g_strdup("Comando");
                 add_row(app, cmd->title, detail, ROW_COMMAND, cmd->id);
                 g_free(detail);
             }
@@ -172,7 +172,7 @@ GtkWidget *lc_palette_new(LcApp *app)
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_widget_set_size_request(box, 580, -1);
     GtkWidget *entry = gtk_search_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "Type a command…");
+    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "Digite um comando…");
     gtk_widget_set_margin_start(entry, 8);
     gtk_widget_set_margin_end(entry, 8);
     gtk_widget_set_margin_top(entry, 8);
@@ -262,11 +262,11 @@ void lc_app_palette_show(LcApp *app, gint mode)
                 g_ptr_array_add(app->palette_files,
                                 g_strdup(g_ptr_array_index(app->config->recent_files, i)));
         }
-        gtk_entry_set_placeholder_text(GTK_ENTRY(app->palette_entry), "Go to file…");
+        gtk_entry_set_placeholder_text(GTK_ENTRY(app->palette_entry), "Ir para arquivo…");
     } else if (mode == 2) {
-        gtk_entry_set_placeholder_text(GTK_ENTRY(app->palette_entry), "Select a theme…");
+        gtk_entry_set_placeholder_text(GTK_ENTRY(app->palette_entry), "Selecione um tema…");
     } else {
-        gtk_entry_set_placeholder_text(GTK_ENTRY(app->palette_entry), "Type a command…");
+        gtk_entry_set_placeholder_text(GTK_ENTRY(app->palette_entry), "Digite um comando…");
     }
     gtk_entry_set_text(GTK_ENTRY(app->palette_entry), "");
     refill(app);

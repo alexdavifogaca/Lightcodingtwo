@@ -15,6 +15,10 @@ const gchar *lc_editor_display_name(LcEditor *ed);
 const gchar *lc_editor_language(LcEditor *ed);
 const gchar *lc_editor_language_name(LcEditor *ed);
 gboolean lc_editor_is_modified(LcEditor *ed);
+gboolean lc_editor_vim_active(LcEditor *ed);
+gboolean lc_editor_vim_insert(LcEditor *ed);
+void lc_editor_vim_set_insert(LcEditor *ed, gboolean insert);
+void lc_editor_vim_sync(LcEditor *ed);
 
 gboolean lc_editor_save(LcEditor *ed, const gchar *path, GError **error);
 void lc_editor_set_path(LcEditor *ed, const gchar *path);

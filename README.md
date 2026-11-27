@@ -1,99 +1,110 @@
 # LightCode
 
-A lightweight, hackable development environment for Linux, written in C with
-GTK3, VTE, JSON configuration, an LSP client and Lua plugins. Primary target is
-Arch Linux, but it builds anywhere the dependencies are available.
+Um ambiente de desenvolvimento leve e hackável para Linux, escrito em C com
+GTK3, VTE, configuração em JSON, cliente LSP e plugins em Lua. O foco é o Arch
+Linux, mas ele compila em qualquer distro com as dependências disponíveis.
 
-The goal is to stay small and fast while still feeling like a complete IDE.
+O objetivo é ser pequeno e rápido e, ao mesmo tempo, parecer uma IDE completa.
 
-## Features
+## Instalação rápida no Arch
 
-- Native editor with a hand-written syntax lexer (17 languages), line numbers,
-  current-line highlight, auto-indent, bracket completion, comment toggle and
-  autosave
-- Tabs, project file tree, command palette, quick open, recent files and session
-  restore
-- In-file search with live match count, previous/next and F3 support
-- Integrated VTE terminal and a bottom panel with Output and Problems tabs
-- Language runner with configurable per-extension shell commands
-  (Python, JavaScript, Lua, C/C++, Rust, Go, Ruby, PHP, Perl, Java, shell…)
-- LSP client over stdio: diagnostics, completion, hover and go-to-definition,
-  with automatic server startup per language
-- Built-in themes (Midnight, Nord, Dawn, Ember, Ocean), JSON user themes and a
-  theme switcher; the current theme can be exported as JSON
-- Free community plugin manager: plugins are Lua scripts with a small API,
-  enabled/disabled from the app
-- JSON configuration written by the app itself; no hand-editing required
-- Quick settings bar: theme, font size, tab width, line numbers, word wrap,
-  autosave, current-line highlight and LSP toggle, all applied live
+```bash
+git clone <URL_DO_REPO> lightcode
+cd lightcode
+./instalar.sh
+```
 
-## Build
+O script instala as dependências, compila, roda os testes e instala em
+`/usr/local`. Para remover depois:
 
-```sh
+```bash
+./instalar.sh --desinstalar
+```
+
+Se preferir fazer na mão:
+
+```bash
+sudo pacman -S base-devel cmake gtk3 vte3 json-glib lua
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j$(nproc)
-./build/lightcode
-```
-
-### Dependencies (Arch Linux)
-
-```sh
-sudo pacman -S base-devel cmake gtk3 vte3 json-glib lua
-```
-
-Optional language servers: `clangd`, `pylsp`, `typescript-language-server`,
-`lua-language-server`, `rust-analyzer`, `gopls`.
-
-## Install
-
-```sh
+ctest --test-dir build --output-on-failure
 sudo cmake --install build --prefix /usr/local
 ```
 
-This installs the binary, a `.desktop` file, an icon and the example plugin.
+Para testar sem instalar: `./build/lightcode` ou `./build/lightcode arquivo.py`.
 
-## Usage
+Servidores de linguagem para o LSP são opcionais: `clangd`, `python-pylsp`,
+`typescript-language-server`, `rust-analyzer`, `gopls` etc. (alguns na AUR).
 
-```sh
-lightcode                 # new session (restores last folder/files)
-lightcode file.py         # open one or more files
-lightcode --version
-lightcode --help
-```
+## Recursos
 
-### Keyboard shortcuts
+- Editor nativo com lexer próprio (17 linguagens), números de linha, destaque
+  da linha atual, indentação automática, fechamento de colchetes e autosave
+- Abas, árvore de arquivos, paleta de comandos, abertura rápida, arquivos
+  recentes e restauração de sessão
+- Busca no arquivo com contador de resultados e F3
+- Terminal VTE integrado e painel inferior com abas Terminal, Saída e Problemas
+- Executor de linguagens configurável por extensão (Python, JS, Lua, C/C++,
+  Rust, Go, Ruby, PHP, Perl, Java, shell…)
+- Cliente LSP via stdio: diagnósticos, completar código, informações rápidas e
+  ir para definição, com inicialização automática por linguagem
+- Navegação estilo Vim opcional: `h/j/k/l`, `i`, `Esc`, `dw`, `dd`, `yy`, `p`,
+  `o`, `x` e outros — o restante continua parecido com o VS Code
+- Temas embutidos e temas JSON do usuário, com troca instantânea e exportação
+- Gerenciador de plugins Lua livre, com criação, ativação e recarga pela interface
+- Barra de configurações rápida: tema, fonte, tabulação, linhas, quebra de
+  linha, autosave, LSP e Vim, tudo aplicado na hora
+- Configuração escrita pelo próprio app em JSON
 
-| Shortcut | Action |
+## Modo Vim
+
+O modo Vim vem ativado por padrão. Use a barra de configurações ou
+**Configurações → Editor** para desativá-lo.
+
+| Comando | Ação |
 | --- | --- |
-| `Ctrl+N` / `Ctrl+O` / `Ctrl+S` | New / open / save file |
-| `Ctrl+Shift+O` / `Ctrl+Shift+S` | Open folder / save as |
-| `Ctrl+W` / `Ctrl+Tab` | Close tab / next tab |
-| `Ctrl+P` / `Ctrl+Shift+P` | Quick open / command palette |
-| `Ctrl+F` / `F3` / `Shift+F3` | Find / next / previous match |
-| `Ctrl+G` | Go to line |
-| `Ctrl+B` / `Ctrl+J` | Toggle sidebar / bottom panel |
-| `Ctrl+Shift+T` | Switch theme |
-| `Ctrl+,` | Settings |
-| `Ctrl+Shift+L` | Plugin manager |
-| `F5` / `Shift+F5` | Run current file / stop run |
-| ``Ctrl+` `` | Open terminal |
-| `Ctrl+Space` / `Ctrl+Shift+H` / `F12` | LSP completion / hover / definition |
-| `Ctrl+Shift+M` | Problems panel |
-| `Ctrl+Q` | Quit |
+| `h` `j` `k` `l` | esquerda, baixo, cima, direita |
+| `w` / `b` | próxima / palavra anterior |
+| `0` / `^` / `$` | início / primeiro não-espaço / fim da linha |
+| `i` / `a` | entrar no modo inserir antes / depois do cursor |
+| `I` / `A` | inserir no início / fim da linha |
+| `o` / `O` | abrir linha abaixo / acima e entrar no modo inserir |
+| `Esc` | voltar ao modo normal |
+| `x` | apagar caractere sob o cursor |
+| `dw` / `dd` | apagar palavra / linha |
+| `cw` / `cc` | alterar palavra / linha e entrar no modo inserir |
+| `yw` / `yy` | copiar palavra / linha |
+| `p` / `P` | colar linha depois / antes |
+| `d$` / `d0` | apagar até o fim / até o início da linha |
 
-## Configuration
+O modo atual aparece na barra de status (`NORMAL`, `INSERIR` ou `EDITAR`).
 
-Configuration is written by the app to `~/.config/lightcode/config.json`.
+## Atalhos principais
 
-- **Themes:** `~/.config/lightcode/themes/*.json`. Drop a JSON file there and
-  run *Reload Themes* from the command palette. *Save Current Theme…* exports
-  the active theme as a starting point. See [docs/THEMES.md](docs/THEMES.md).
-- **Plugins:** `~/.local/share/lightcode/plugins/<id>/` with a `plugin.json`
-  manifest and an `init.lua` script. See [docs/PLUGINS.md](docs/PLUGINS.md).
-- **Runners and LSP servers:** editable in *Settings → Tools*. Runner commands
-  support `{file}`, `{dir}` and `{name}` placeholders. LSP servers are matched
-  by language id and started on demand.
+| Atalho | Ação |
+| --- | --- |
+| `Ctrl+N` / `Ctrl+O` / `Ctrl+S` | novo / abrir / salvar arquivo |
+| `Ctrl+Shift+O` / `Ctrl+Shift+S` | abrir pasta / salvar como |
+| `Ctrl+W` / `Ctrl+Tab` | fechar aba / próxima aba |
+| `Ctrl+P` / `Ctrl+Shift+P` | abertura rápida / paleta de comandos |
+| `Ctrl+F` / `F3` / `Shift+F3` | buscar / próximo / anterior |
+| `Ctrl+B` / `Ctrl+J` | barra lateral / painel inferior |
+| `Ctrl+Shift+T` | trocar tema |
+| `Ctrl+,` | configurações |
+| `Ctrl+Shift+L` | gerenciador de plugins |
+| `F5` / `Shift+F5` | executar / parar execução |
+| ``Ctrl+` `` | terminal |
+| `Ctrl+Space` / `Ctrl+Shift+H` / `F12` | completar / informações / definição |
+| `Ctrl+Shift+M` | painel de problemas |
 
-## License
+## Configuração
 
-MIT — see [LICENSE](LICENSE).
+Tudo é salvo pelo próprio app:
+
+- Configuração: `~/.config/lightcode/config.json`
+- Temas: `~/.config/lightcode/themes/*.json` — veja [docs/THEMES.md](docs/THEMES.md)
+- Plugins: `~/.local/share/lightcode/plugins/` — veja [docs/PLUGINS.md](docs/PLUGINS.md)
+
+## Licença
+
+MIT — veja [LICENSE](LICENSE).

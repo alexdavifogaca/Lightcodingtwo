@@ -56,7 +56,7 @@ static void ensure_view(LcApp *app)
     app->runner_view = view;
     app->runner_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
     app->output_page = scroll;
-    lc_app_panel_add(app, scroll, "Output", TRUE);
+    lc_app_panel_add(app, scroll, "Saída", TRUE);
     lc_runner_apply_theme(app);
 }
 
@@ -106,13 +106,13 @@ static void on_wait(GObject *source, GAsyncResult *result, gpointer data)
             gchar *msg = g_strdup_printf("\n[Finished with exit code %d]\n", code);
             append_text(app, msg, -1);
             g_free(msg);
-            lc_app_status(app, "Finished with exit code %d", code);
+            lc_app_status(app, "Finalizado com código %d", code);
         } else if (g_subprocess_get_if_signaled(job->proc)) {
             gint sig = g_subprocess_get_term_sig(job->proc);
             gchar *msg = g_strdup_printf("\n[Stopped by signal %d]\n", sig);
             append_text(app, msg, -1);
             g_free(msg);
-            lc_app_status(app, "Run stopped");
+            lc_app_status(app, "Execução parada");
         }
         if (app->runner_proc == job->proc)
             app->runner_proc = NULL;
@@ -177,19 +177,19 @@ void lc_runner_run(LcApp *app)
         return;
     LcEditor *ed = lc_app_current_editor(app);
     if (!ed) {
-        lc_app_status(app, "Open a file to run it");
+        lc_app_status(app, "Abra um arquivo para executá-lo");
         return;
     }
     const gchar *path = lc_editor_path(ed);
     if (!path || !*path) {
-        lc_app_status(app, "Save the file before running");
+        lc_app_status(app, "Salve o arquivo antes de executar");
         return;
     }
     if (lc_editor_is_modified(ed)) {
         GError *err = NULL;
         if (!lc_editor_save(ed, NULL, &err)) {
-            lc_app_status(app, "Could not save before running: %s",
-                          err ? err->message : "unknown error");
+            lc_app_status(app, "Não foi possível salvar antes de executar: %s",
+                          err ? err->message : "erro desconhecido");
             g_clear_error(&err);
             return;
         }
@@ -207,11 +207,11 @@ void lc_runner_run(LcApp *app)
 
     if (!tmpl || !*tmpl) {
         gchar *msg = g_strdup_printf(
-            "No runner configured for .%s files.\n"
-            "Add one in Settings → Tools.\n", dot && dot[1] ? dot + 1 : "?");
+            "Nenhum executor configurado para arquivos .%s.\n"
+            "Adicione um em Configurações → Ferramentas.\n", dot && dot[1] ? dot + 1 : "?");
         append_text(app, msg, -1);
         g_free(msg);
-        lc_app_status(app, "No runner configured");
+        lc_app_status(app, "Nenhum executor configurado");
         return;
     }
 
@@ -245,11 +245,11 @@ void lc_runner_run(LcApp *app)
 
     if (!proc) {
         gchar *msg = g_strdup_printf("Could not start runner: %s\n",
-                                     err ? err->message : "unknown error");
+                                     err ? err->message : "erro desconhecido");
         append_text(app, msg, -1);
         g_free(msg);
         g_clear_error(&err);
-        lc_app_status(app, "Runner failed to start");
+        lc_app_status(app, "Falha ao iniciar o executor");
         g_free(dir);
         g_free(name);
         g_free(qfile);
@@ -271,7 +271,7 @@ void lc_runner_run(LcApp *app)
     gchar *header = g_strdup_printf("$ %s\n\n", cmd);
     append_text(app, header, -1);
     g_free(header);
-    lc_app_status(app, "Running %s", name);
+    lc_app_status(app, "Executando %s", name);
     if (job->stream)
         read_more(job);
     else
@@ -289,12 +289,12 @@ void lc_runner_stop(LcApp *app)
 {
     if (!app || !app->runner_proc) {
         if (app)
-            lc_app_status(app, "Nothing is running");
+            lc_app_status(app, "Nada está em execução");
         return;
     }
     g_subprocess_force_exit(app->runner_proc);
     app->runner_proc = NULL;
     app->runner_generation++;
     append_text(app, "\n[Stopped]\n", -1);
-    lc_app_status(app, "Run stopped");
+    lc_app_status(app, "Execução parada");
 }

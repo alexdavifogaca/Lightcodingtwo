@@ -155,7 +155,7 @@ GtkWidget *lc_filetree_new(LcApp *app)
     GtkWidget *icon = gtk_image_new_from_icon_name("folder-symbolic", GTK_ICON_SIZE_DIALOG);
     gtk_widget_set_opacity(icon, 0.35);
     gtk_box_pack_start(GTK_BOX(empty), icon, FALSE, FALSE, 0);
-    GtkWidget *lbl = gtk_label_new("Open a folder\nto browse files");
+    GtkWidget *lbl = gtk_label_new("Abra uma pasta\npara navegar nos arquivos");
     gtk_label_set_justify(GTK_LABEL(lbl), GTK_JUSTIFY_CENTER);
     lc_gtk_add_css_class(lbl, "lc-empty");
     gtk_box_pack_start(GTK_BOX(empty), lbl, FALSE, FALSE, 0);

@@ -21,6 +21,7 @@ typedef struct {
     GtkWidget *tab_spin;
     GtkWidget *indent_switch;
     GtkWidget *close_switch;
+    GtkWidget *vim_switch;
     GtkWidget *lsp_switch;
     GtkWidget *shell_entry;
     GtkListStore *runners_store;
@@ -136,7 +137,7 @@ static GtkWidget *build_editor_page(SettingsCtx *ctx)
     GtkWidget *grid = page_grid();
     gint row = 0;
 
-    grid_label(GTK_GRID(grid), "Font", row);
+    grid_label(GTK_GRID(grid), "Fonte", row);
     gchar *font = g_strdup_printf("%s %d", cfg->font_family, cfg->font_size);
     ctx->font_button = gtk_font_button_new_with_font(font);
     g_free(font);
@@ -144,16 +145,17 @@ static GtkWidget *build_editor_page(SettingsCtx *ctx)
     gtk_widget_set_halign(ctx->font_button, GTK_ALIGN_START);
     gtk_grid_attach(GTK_GRID(grid), ctx->font_button, 1, row++, 1, 1);
 
-    ctx->wrap_switch = add_switch(GTK_GRID(grid), row++, "Word wrap", cfg->word_wrap);
-    ctx->numbers_switch = add_switch(GTK_GRID(grid), row++, "Line numbers", cfg->line_numbers);
-    ctx->current_switch = add_switch(GTK_GRID(grid), row++, "Highlight current line",
+    ctx->wrap_switch = add_switch(GTK_GRID(grid), row++, "Quebra de linha", cfg->word_wrap);
+    ctx->numbers_switch = add_switch(GTK_GRID(grid), row++, "Números de linha", cfg->line_numbers);
+    ctx->current_switch = add_switch(GTK_GRID(grid), row++, "Destacar linha atual",
                                      cfg->highlight_current_line);
-    ctx->autosave_switch = add_switch(GTK_GRID(grid), row++, "Autosave", cfg->autosave);
-    ctx->autosave_spin = add_spin(GTK_GRID(grid), row++, "Autosave delay (ms)",
+    ctx->autosave_switch = add_switch(GTK_GRID(grid), row++, "Salvamento automático", cfg->autosave);
+    ctx->autosave_spin = add_spin(GTK_GRID(grid), row++, "Atraso do autosave (ms)",
                                   cfg->autosave_delay, 300, 60000, 100);
-    ctx->tab_spin = add_spin(GTK_GRID(grid), row++, "Tab width", cfg->tab_width, 1, 16, 1);
-    ctx->indent_switch = add_switch(GTK_GRID(grid), row++, "Auto indent", cfg->auto_indent);
-    ctx->close_switch = add_switch(GTK_GRID(grid), row++, "Auto close brackets", cfg->auto_close);
+    ctx->tab_spin = add_spin(GTK_GRID(grid), row++, "Largura da tabulação", cfg->tab_width, 1, 16, 1);
+    ctx->indent_switch = add_switch(GTK_GRID(grid), row++, "Indentação automática", cfg->auto_indent);
+    ctx->close_switch = add_switch(GTK_GRID(grid), row++, "Fechar colchetes automaticamente", cfg->auto_close);
+    ctx->vim_switch = add_switch(GTK_GRID(grid), row++, "Modo Vim (hjkl, i, Esc, dw, dd)", cfg->vim_mode);
     return grid;
 }
 
@@ -161,7 +163,7 @@ static GtkWidget *build_appearance_page(SettingsCtx *ctx)
 {
     GtkWidget *grid = page_grid();
     gint row = 0;
-    grid_label(GTK_GRID(grid), "Theme", row);
+    grid_label(GTK_GRID(grid), "Tema", row);
     ctx->theme_combo = gtk_combo_box_text_new();
     for (guint i = 0; i < ctx->app->themes->len; i++) {
         LcTheme *t = g_ptr_array_index(ctx->app->themes, i);
@@ -173,9 +175,9 @@ static GtkWidget *build_appearance_page(SettingsCtx *ctx)
     gtk_grid_attach(GTK_GRID(grid), ctx->theme_combo, 1, row++, 1, 1);
 
     GtkWidget *hint = gtk_label_new(
-        "Drop JSON theme files in ~/.config/lightcode/themes/ and use\n"
-        "“Reload Themes” from the command palette (Ctrl+Shift+P) to refresh.\n"
-        "Save the current theme as JSON with the Save Current Theme command.");
+        "Coloque arquivos JSON de tema em ~/.config/lightcode/themes/ e use\n"
+        "“Recarregar temas” na paleta de comandos (Ctrl+Shift+P) para atualizar.\n"
+        "Salve o tema atual como JSON com o comando Salvar tema atual.");
     gtk_label_set_xalign(GTK_LABEL(hint), 0.0f);
     gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
     lc_gtk_add_css_class(hint, "lc-empty");
@@ -190,7 +192,7 @@ static GtkWidget *build_tools_page(SettingsCtx *ctx)
     gtk_container_set_border_width(GTK_CONTAINER(box), 18);
 
     GtkWidget *lsp_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-    GtkWidget *lsp_label = gtk_label_new("Enable LSP");
+    GtkWidget *lsp_label = gtk_label_new("Ativar LSP");
     gtk_widget_set_hexpand(lsp_label, TRUE);
     gtk_label_set_xalign(GTK_LABEL(lsp_label), 0.0f);
     ctx->lsp_switch = gtk_switch_new();
@@ -200,7 +202,7 @@ static GtkWidget *build_tools_page(SettingsCtx *ctx)
     gtk_box_pack_start(GTK_BOX(box), lsp_row, FALSE, FALSE, 0);
 
     GtkWidget *shell_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-    GtkWidget *shell_label = gtk_label_new("Terminal shell");
+    GtkWidget *shell_label = gtk_label_new("Shell do terminal");
     gtk_label_set_xalign(GTK_LABEL(shell_label), 0.0f);
     ctx->shell_entry = gtk_entry_new();
     gtk_entry_set_text(GTK_ENTRY(ctx->shell_entry), cfg->shell ? cfg->shell : "/bin/bash");
@@ -212,7 +214,7 @@ static GtkWidget *build_tools_page(SettingsCtx *ctx)
     GtkWidget *sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
     gtk_box_pack_start(GTK_BOX(box), sep, FALSE, FALSE, 4);
 
-    GtkWidget *run_label = gtk_label_new("Language runners (extension → shell command)");
+    GtkWidget *run_label = gtk_label_new("Executores por linguagem (extensão → comando)");
     gtk_label_set_xalign(GTK_LABEL(run_label), 0.0f);
     lc_gtk_add_css_class(run_label, "lc-section-title");
     gtk_box_pack_start(GTK_BOX(box), run_label, FALSE, FALSE, 0);
@@ -226,13 +228,13 @@ static GtkWidget *build_tools_page(SettingsCtx *ctx)
         gtk_list_store_append(ctx->runners_store, &row);
         gtk_list_store_set(ctx->runners_store, &row, 0, k, 1, v, -1);
     }
-    GtkWidget *runners_scroll = build_table(ctx->runners_store, "Extension", "Command", 130);
+    GtkWidget *runners_scroll = build_table(ctx->runners_store, "Extensão", "Comando", 130);
     ctx->runners_view = gtk_bin_get_child(GTK_BIN(runners_scroll));
     gtk_box_pack_start(GTK_BOX(box), runners_scroll, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box),
         table_buttons(ctx->runners_store, ctx->runners_view), FALSE, FALSE, 0);
 
-    GtkWidget *lsp_label2 = gtk_label_new("Language servers (language → command)");
+    GtkWidget *lsp_label2 = gtk_label_new("Servidores de linguagem (linguagem → comando)");
     gtk_label_set_xalign(GTK_LABEL(lsp_label2), 0.0f);
     lc_gtk_add_css_class(lsp_label2, "lc-section-title");
     gtk_box_pack_start(GTK_BOX(box), lsp_label2, FALSE, FALSE, 4);
@@ -244,15 +246,15 @@ static GtkWidget *build_tools_page(SettingsCtx *ctx)
         gtk_list_store_append(ctx->lsp_store, &row);
         gtk_list_store_set(ctx->lsp_store, &row, 0, k, 1, v, -1);
     }
-    GtkWidget *lsp_scroll = build_table(ctx->lsp_store, "Language", "Command", 110);
+    GtkWidget *lsp_scroll = build_table(ctx->lsp_store, "Linguagem", "Comando", 110);
     ctx->lsp_view = gtk_bin_get_child(GTK_BIN(lsp_scroll));
     gtk_box_pack_start(GTK_BOX(box), lsp_scroll, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box),
         table_buttons(ctx->lsp_store, ctx->lsp_view), FALSE, FALSE, 0);
 
     GtkWidget *hint = gtk_label_new(
-        "Servers start on demand when a matching file is opened. "
-        "Commands are split like a shell would split them.");
+        "Servidores iniciam sob demanda ao abrir um arquivo compatível. "
+        "Comandos são divididos como o shell faria.");
     gtk_label_set_xalign(GTK_LABEL(hint), 0.0f);
     gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
     lc_gtk_add_css_class(hint, "lc-empty");
@@ -305,6 +307,7 @@ static void apply_settings(SettingsCtx *ctx)
     cfg->tab_width = (guint)gtk_spin_button_get_value(GTK_SPIN_BUTTON(ctx->tab_spin));
     cfg->auto_indent = gtk_switch_get_active(GTK_SWITCH(ctx->indent_switch));
     cfg->auto_close = gtk_switch_get_active(GTK_SWITCH(ctx->close_switch));
+    cfg->vim_mode = gtk_switch_get_active(GTK_SWITCH(ctx->vim_switch));
     cfg->lsp_enabled = gtk_switch_get_active(GTK_SWITCH(ctx->lsp_switch));
 
     const gchar *shell = gtk_entry_get_text(GTK_ENTRY(ctx->shell_entry));
@@ -331,6 +334,7 @@ static void apply_settings(SettingsCtx *ctx)
         if (ed) {
             lc_editor_apply_settings(ed);
             lc_editor_apply_theme(ed);
+            lc_editor_vim_sync(ed);
         }
     }
     if (app->terminal)
@@ -347,9 +351,9 @@ void lc_settings_show(LcApp *app)
         return;
     SettingsCtx ctx = { 0 };
     ctx.app = app;
-    GtkWidget *dlg = gtk_dialog_new_with_buttons("Settings", GTK_WINDOW(app->window),
+    GtkWidget *dlg = gtk_dialog_new_with_buttons("Configurações", GTK_WINDOW(app->window),
         GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-        "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
+        "_Cancelar", GTK_RESPONSE_CANCEL, "_Salvar", GTK_RESPONSE_ACCEPT, NULL);
     ctx.dialog = dlg;
     gtk_window_set_default_size(GTK_WINDOW(dlg), 700, 620);
 
@@ -357,9 +361,9 @@ void lc_settings_show(LcApp *app)
     gtk_notebook_append_page(GTK_NOTEBOOK(nb), build_editor_page(&ctx),
                              gtk_label_new("Editor"));
     gtk_notebook_append_page(GTK_NOTEBOOK(nb), build_appearance_page(&ctx),
-                             gtk_label_new("Appearance"));
+                             gtk_label_new("Aparência"));
     gtk_notebook_append_page(GTK_NOTEBOOK(nb), build_tools_page(&ctx),
-                             gtk_label_new("Tools"));
+                             gtk_label_new("Ferramentas"));
     gtk_container_set_border_width(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dlg))), 8);
     gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dlg))), nb, TRUE, TRUE, 0);
     gtk_widget_show_all(nb);
