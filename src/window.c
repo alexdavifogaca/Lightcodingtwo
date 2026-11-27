@@ -95,6 +95,15 @@ static GtkWidget *build_menu(LcApp *app)
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Save Current Theme…", NULL, "save_theme"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Open Themes Folder", NULL, "open_themes_folder"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Plugin Manager…", "Ctrl+Shift+L", "plugins"));
+    GtkWidget *sep4 = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+    gtk_widget_set_margin_top(sep4, 4);
+    gtk_widget_set_margin_bottom(sep4, 4);
+    gtk_container_add(GTK_CONTAINER(box), sep4);
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Completion", "Ctrl+Space", "lsp_completion"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Hover", "Ctrl+Shift+H", "lsp_hover"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Go to Definition", "F12", "lsp_definition"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Problems", "Ctrl+Shift+M", "problems"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Restart LSP Servers", NULL, "lsp_restart"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Settings…", "Ctrl+,", "settings"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "About LightCode", NULL, "about"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Quit", "Ctrl+Q", "quit"));
@@ -392,6 +401,23 @@ static void panel_close_clicked(GtkButton *b, gpointer data)
     lc_app_show_panel(data, FALSE);
 }
 
+static void on_problem_activated(GtkTreeView *view, GtkTreePath *path,
+                                 GtkTreeViewColumn *column, gpointer data)
+{
+    LcApp *app = data;
+    GtkTreeIter iter;
+    if (!app->problems_store ||
+        !gtk_tree_model_get_iter(GTK_TREE_MODEL(app->problems_store), &iter, path))
+        return;
+    gchar *file = NULL;
+    gint line = 1;
+    gtk_tree_model_get(GTK_TREE_MODEL(app->problems_store), &iter,
+                       LC_PROB_PATH, &file, LC_PROB_LINE, &line, -1);
+    if (file)
+        lc_app_open_file(app, file, line);
+    g_free(file);
+}
+
 static GtkWidget *build_panel(LcApp *app)
 {
     GtkWidget *revealer = gtk_revealer_new();
@@ -408,6 +434,29 @@ static GtkWidget *build_panel(LcApp *app)
     gtk_notebook_set_show_border(GTK_NOTEBOOK(nb), FALSE);
     gtk_notebook_set_tab_pos(GTK_NOTEBOOK(nb), GTK_POS_TOP);
     gtk_widget_set_size_request(nb, -1, CLAMP(app->config->panel_height, 80, 600));
+
+    GtkListStore *store = gtk_list_store_new(LC_PROB_N_COLS, G_TYPE_STRING,
+                                             G_TYPE_STRING, G_TYPE_STRING,
+                                             G_TYPE_INT, G_TYPE_STRING);
+    app->problems_store = store;
+    GtkWidget *pview = gtk_tree_view_new_with_model(GTK_TREE_MODEL(store));
+    app->problems_view = pview;
+    gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(pview), TRUE);
+    const gchar *titles[] = { "Severity", "Message", "File", "Line" };
+    for (gint i = 0; i < 4; i++) {
+        GtkCellRenderer *renderer = gtk_cell_renderer_text_new();
+        GtkTreeViewColumn *column = gtk_tree_view_column_new_with_attributes(
+            titles[i], renderer, "text", i, NULL);
+        gtk_tree_view_column_set_expand(column, i == 1);
+        gtk_tree_view_append_column(GTK_TREE_VIEW(pview), column);
+    }
+    g_signal_connect(pview, "row-activated", G_CALLBACK(on_problem_activated), app);
+    GtkWidget *pscroll = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(pscroll),
+                                   GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+    gtk_container_add(GTK_CONTAINER(pscroll), pview);
+    app->problems_page = pscroll;
+    gtk_notebook_append_page(GTK_NOTEBOOK(nb), pscroll, gtk_label_new("Problems"));
 
     GtkWidget *close = lc_button_new_icon("window-close-symbolic", "Hide panel (Ctrl+J)");
     g_signal_connect(close, "clicked", G_CALLBACK(panel_close_clicked), app);

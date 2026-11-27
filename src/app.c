@@ -1,6 +1,7 @@
 #include "app.h"
 #include "editor.h"
 #include "filetree.h"
+#include "lsp.h"
 #include "plugin.h"
 #include "runner.h"
 #include "settings.h"
@@ -388,8 +389,16 @@ void lc_app_update_status(LcApp *app)
         gtk_label_set_text(GTK_LABEL(app->status_branch), branch ? branch : "");
         g_free(branch);
     }
-    if (app->status_lsp)
-        gtk_label_set_text(GTK_LABEL(app->status_lsp), "LSP off");
+    if (app->status_lsp) {
+        const gchar *language = ed ? lc_editor_language(ed) : NULL;
+        if (language && app->lsp && lc_lsp_is_active(app->lsp, language)) {
+            gchar *text = g_strdup_printf("LSP: %s", language);
+            gtk_label_set_text(GTK_LABEL(app->status_lsp), text);
+            g_free(text);
+        } else {
+            gtk_label_set_text(GTK_LABEL(app->status_lsp), "LSP off");
+        }
+    }
     lc_app_update_title(app);
 }
 
@@ -499,6 +508,125 @@ void lc_app_toggle_sidebar(LcApp *app)
     gboolean visible = gtk_revealer_get_reveal_child(GTK_REVEALER(app->sidebar_revealer));
     gtk_revealer_set_reveal_child(GTK_REVEALER(app->sidebar_revealer), !visible);
     app->config->show_sidebar = !visible;
+}
+
+static void update_problems_status(LcApp *app)
+{
+    if (!app || !app->status_problems)
+        return;
+    gint count = app->problems_store
+        ? gtk_tree_model_iter_n_children(GTK_TREE_MODEL(app->problems_store), NULL) : 0;
+    if (count > 0) {
+        gchar *text = g_strdup_printf("⚠ %d problem%s", count, count == 1 ? "" : "s");
+        gtk_label_set_text(GTK_LABEL(app->status_problems), text);
+        g_free(text);
+    } else {
+        gtk_label_set_text(GTK_LABEL(app->status_problems), "");
+    }
+}
+
+void lc_app_problems_clear_all(LcApp *app)
+{
+    if (!app || !app->problems_store)
+        return;
+    gtk_list_store_clear(app->problems_store);
+    update_problems_status(app);
+}
+
+void lc_app_problems_clear_file(LcApp *app, const gchar *path)
+{
+    if (!app || !app->problems_store || !path)
+        return;
+    GtkTreeIter iter;
+    if (!gtk_tree_model_get_iter_first(GTK_TREE_MODEL(app->problems_store), &iter))
+        return;
+    while (TRUE) {
+        gchar *stored = NULL;
+        gtk_tree_model_get(GTK_TREE_MODEL(app->problems_store), &iter, LC_PROB_PATH, &stored, -1);
+        gboolean match = g_strcmp0(stored, path) == 0;
+        g_free(stored);
+        if (match) {
+            if (!gtk_list_store_remove(app->problems_store, &iter))
+                break;
+            continue;
+        }
+        if (!gtk_tree_model_iter_next(GTK_TREE_MODEL(app->problems_store), &iter))
+            break;
+    }
+    update_problems_status(app);
+}
+
+void lc_app_problems_add(LcApp *app, const gchar *path, JsonArray *diagnostics)
+{
+    if (!app || !app->problems_store || !path || !diagnostics)
+        return;
+    lc_app_problems_clear_file(app, path);
+    guint n = json_array_get_length(diagnostics);
+    for (guint i = 0; i < n; i++) {
+        JsonNode *node = json_array_get_element(diagnostics, i);
+        if (!JSON_NODE_HOLDS_OBJECT(node))
+            continue;
+        JsonObject *d = json_node_get_object(node);
+        gint severity = json_object_get_int_member_with_default(d, "severity", 1);
+        const gchar *sev = severity == 1 ? "Error"
+            : severity == 2 ? "Warning" : severity == 3 ? "Info" : "Hint";
+        const gchar *message = json_object_get_string_member_with_default(
+            d, "message", "Diagnostic");
+        gint line = 1;
+        if (json_object_has_member(d, "range")) {
+            JsonNode *rn = json_object_get_member(d, "range");
+            if (JSON_NODE_HOLDS_OBJECT(rn)) {
+                JsonObject *range = json_node_get_object(rn);
+                JsonNode *sn = json_object_has_member(range, "start")
+                    ? json_object_get_member(range, "start") : NULL;
+                if (sn && JSON_NODE_HOLDS_OBJECT(sn))
+                    line = json_object_get_int_member_with_default(
+                        json_node_get_object(sn), "line", 0) + 1;
+            }
+        }
+        GtkTreeIter iter;
+        gtk_list_store_insert_with_values(app->problems_store, &iter, -1,
+            LC_PROB_SEVERITY, sev,
+            LC_PROB_MESSAGE, message,
+            LC_PROB_FILE, path,
+            LC_PROB_LINE, line,
+            LC_PROB_PATH, path,
+            -1);
+    }
+    update_problems_status(app);
+}
+
+void lc_app_show_problems(LcApp *app)
+{
+    if (app && app->problems_page)
+        lc_app_panel_show(app, app->problems_page);
+}
+
+void lc_app_lsp_completion(LcApp *app)
+{
+    LcEditor *ed = lc_app_current_editor(app);
+    if (ed && app->lsp)
+        lc_lsp_completion(app->lsp, ed);
+}
+
+void lc_app_lsp_hover(LcApp *app)
+{
+    LcEditor *ed = lc_app_current_editor(app);
+    if (ed && app->lsp)
+        lc_lsp_hover(app->lsp, ed);
+}
+
+void lc_app_lsp_definition(LcApp *app)
+{
+    LcEditor *ed = lc_app_current_editor(app);
+    if (ed && app->lsp)
+        lc_lsp_definition(app->lsp, ed);
+}
+
+void lc_app_lsp_restart(LcApp *app)
+{
+    if (app && app->lsp)
+        lc_lsp_restart(app->lsp);
 }
 
 void lc_app_show_panel(LcApp *app, gboolean show)
@@ -789,6 +917,8 @@ void lc_app_open_file(LcApp *app, const gchar *path, gint line)
         lc_editor_focus(existing);
         if (app->plugins)
             lc_plugins_emit(app->plugins, "file_open", abs);
+        if (app->lsp)
+            lc_lsp_document_opened(app->lsp, existing);
         g_free(abs);
         return;
     }
@@ -804,6 +934,8 @@ void lc_app_open_file(LcApp *app, const gchar *path, gint line)
     lc_app_status(app, "Opened %s", lc_editor_display_name(ed));
     if (app->plugins)
         lc_plugins_emit(app->plugins, "file_open", abs);
+    if (app->lsp)
+        lc_lsp_document_opened(app->lsp, ed);
     g_free(abs);
 }
 
@@ -838,6 +970,8 @@ void lc_app_close_editor(LcApp *app, LcEditor *ed)
         return;
     if (!confirm_close(app, ed))
         return;
+    if (app->lsp)
+        lc_lsp_document_closed(app->lsp, ed);
     gint page = page_for_editor(app, ed);
     if (page < 0)
         return;
@@ -858,6 +992,8 @@ void lc_app_on_editor_changed(LcApp *app, LcEditor *ed)
 {
     lc_app_update_tab(app, ed);
     lc_app_update_status(app);
+    if (app->lsp)
+        lc_lsp_document_changed(app->lsp, ed);
 }
 
 void lc_app_on_editor_saved(LcApp *app, LcEditor *ed)
@@ -867,6 +1003,8 @@ void lc_app_on_editor_saved(LcApp *app, LcEditor *ed)
     status_timed(app, "Saved %s", lc_editor_display_name(ed));
     if (app->plugins && lc_editor_path(ed))
         lc_plugins_emit(app->plugins, "file_save", lc_editor_path(ed));
+    if (app->lsp)
+        lc_lsp_document_saved(app->lsp, ed);
 }
 
 void lc_app_on_editor_cursor(LcApp *app, LcEditor *ed)
@@ -1003,6 +1141,31 @@ static void plugins_activated(LcApp *app, gpointer data)
     lc_plugins_dialog(app);
 }
 
+static void lsp_completion_activated(LcApp *app, gpointer data)
+{
+    lc_app_lsp_completion(app);
+}
+
+static void lsp_hover_activated(LcApp *app, gpointer data)
+{
+    lc_app_lsp_hover(app);
+}
+
+static void lsp_definition_activated(LcApp *app, gpointer data)
+{
+    lc_app_lsp_definition(app);
+}
+
+static void lsp_restart_activated(LcApp *app, gpointer data)
+{
+    lc_app_lsp_restart(app);
+}
+
+static void problems_activated(LcApp *app, gpointer data)
+{
+    lc_app_show_problems(app);
+}
+
 static void new_file_activated(LcApp *app, gpointer data)
 {
     lc_app_new_file(app);
@@ -1123,6 +1286,16 @@ static void register_commands(LcApp *app)
                        open_themes_folder_activated, NULL);
     lc_app_add_command(app, "plugins", "Plugin Manager…", "<Ctrl><Shift>l",
                        plugins_activated, NULL);
+    lc_app_add_command(app, "lsp_completion", "Completion", "<Ctrl>space",
+                       lsp_completion_activated, NULL);
+    lc_app_add_command(app, "lsp_hover", "Hover", "<Ctrl><Shift>h",
+                       lsp_hover_activated, NULL);
+    lc_app_add_command(app, "lsp_definition", "Go to Definition", "F12",
+                       lsp_definition_activated, NULL);
+    lc_app_add_command(app, "lsp_restart", "Restart LSP Servers", NULL,
+                       lsp_restart_activated, NULL);
+    lc_app_add_command(app, "problems", "Problems", "<Ctrl><Shift>m",
+                       problems_activated, NULL);
     lc_app_add_command(app, "about", "About LightCode", NULL, about_activated, NULL);
     lc_app_add_command(app, "quit", "Quit LightCode", "<Ctrl>q", quit_activated, NULL);
 }
@@ -1146,6 +1319,7 @@ LcApp *lc_app_new(GtkApplication *gtk)
     register_commands(app);
     app->plugins = lc_plugins_new(app);
     lc_plugins_load_all(app->plugins);
+    app->lsp = lc_lsp_new(app);
     lc_app_apply_theme(app);
     return app;
 }
@@ -1226,6 +1400,8 @@ void lc_app_free(LcApp *app)
     if (app->runner_proc)
         g_subprocess_force_exit(app->runner_proc);
     g_free(app->project_root);
+    if (app->lsp)
+        lc_lsp_free(app->lsp);
     if (app->plugins)
         lc_plugins_free(app->plugins);
     if (app->commands)

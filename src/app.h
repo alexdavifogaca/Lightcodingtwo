@@ -8,6 +8,15 @@
 
 typedef void (*LcCommandFn)(LcApp *app, gpointer data);
 
+enum {
+    LC_PROB_SEVERITY,
+    LC_PROB_MESSAGE,
+    LC_PROB_FILE,
+    LC_PROB_LINE,
+    LC_PROB_PATH,
+    LC_PROB_N_COLS
+};
+
 typedef struct {
     LcApp *app;
     gchar *id;
@@ -55,6 +64,7 @@ struct _LcApp {
     GSubprocess *runner_proc;
     guint runner_generation;
     GtkWidget *problems_view;
+    GtkWidget *problems_page;
     GtkListStore *problems_store;
 
     GtkWidget *statusbar;
@@ -144,6 +154,10 @@ void lc_app_problems_clear_all(LcApp *app);
 void lc_app_problems_clear_file(LcApp *app, const gchar *path);
 void lc_app_problems_add(LcApp *app, const gchar *path, JsonArray *diagnostics);
 void lc_app_show_problems(LcApp *app);
+void lc_app_lsp_completion(LcApp *app);
+void lc_app_lsp_hover(LcApp *app);
+void lc_app_lsp_definition(LcApp *app);
+void lc_app_lsp_restart(LcApp *app);
 
 void lc_app_on_editor_changed(LcApp *app, LcEditor *ed);
 void lc_app_on_editor_saved(LcApp *app, LcEditor *ed);

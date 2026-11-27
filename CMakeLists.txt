@@ -28,6 +28,7 @@ set(LC_SOURCES
     src/terminal.c
     src/runner.c
     src/plugin.c
+    src/lsp.c
 )
 
 add_executable(lightcode ${LC_SOURCES})
