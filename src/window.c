@@ -78,6 +78,14 @@ static GtkWidget *build_menu(LcApp *app)
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Save As…", "Ctrl+Shift+S", "save_as"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Close Tab", "Ctrl+W", "close_tab"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Go to Line…", "Ctrl+G", "goto_line"));
+    GtkWidget *sep3 = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+    gtk_widget_set_margin_top(sep3, 4);
+    gtk_widget_set_margin_bottom(sep3, 4);
+    gtk_container_add(GTK_CONTAINER(box), sep3);
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Run Current File", "F5", "run"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Stop Running", "Shift+F5", "stop_run"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Terminal", "Ctrl+`", "terminal"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Toggle Panel", "Ctrl+J", "toggle_panel"));
     GtkWidget *sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
     gtk_widget_set_margin_top(sep, 4);
     gtk_widget_set_margin_bottom(sep, 4);
@@ -112,6 +120,9 @@ static GtkWidget *build_header(LcApp *app)
         FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(left),
         command_icon_button(app, "folder-open-symbolic", "Open folder (Ctrl+Shift+O)", "open_folder"),
+        FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(left),
+        command_icon_button(app, "media-playback-start-symbolic", "Run current file (F5)", "run"),
         FALSE, FALSE, 0);
     gtk_header_bar_pack_start(GTK_HEADER_BAR(hb), left);
 
@@ -372,6 +383,53 @@ static GtkWidget *build_find_bar(LcApp *app)
     return revealer;
 }
 
+static void panel_close_clicked(GtkButton *b, gpointer data)
+{
+    lc_app_show_panel(data, FALSE);
+}
+
+static GtkWidget *build_panel(LcApp *app)
+{
+    GtkWidget *revealer = gtk_revealer_new();
+    gtk_revealer_set_transition_type(GTK_REVEALER(revealer),
+                                     GTK_REVEALER_TRANSITION_TYPE_SLIDE_UP);
+    gtk_revealer_set_transition_duration(GTK_REVEALER(revealer), 140);
+    gtk_revealer_set_reveal_child(GTK_REVEALER(revealer), FALSE);
+
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    lc_gtk_add_css_class(box, "lc-panel");
+    GtkWidget *nb = gtk_notebook_new();
+    app->panel_notebook = nb;
+    gtk_notebook_set_scrollable(GTK_NOTEBOOK(nb), TRUE);
+    gtk_notebook_set_show_border(GTK_NOTEBOOK(nb), FALSE);
+    gtk_notebook_set_tab_pos(GTK_NOTEBOOK(nb), GTK_POS_TOP);
+    gtk_widget_set_size_request(nb, -1, CLAMP(app->config->panel_height, 80, 600));
+
+    GtkWidget *close = lc_button_new_icon("window-close-symbolic", "Hide panel (Ctrl+J)");
+    g_signal_connect(close, "clicked", G_CALLBACK(panel_close_clicked), app);
+    gtk_notebook_set_action_widget(GTK_NOTEBOOK(nb), close, GTK_PACK_END);
+    gtk_widget_show(close);
+
+    gtk_box_pack_start(GTK_BOX(box), nb, TRUE, TRUE, 0);
+    gtk_container_add(GTK_CONTAINER(revealer), box);
+    app->panel_revealer = revealer;
+    return revealer;
+}
+
+static void on_panel_position(GObject *object, GParamSpec *pspec, gpointer data)
+{
+    LcApp *app = data;
+    if (!app->panel_revealer ||
+        !gtk_revealer_get_reveal_child(GTK_REVEALER(app->panel_revealer)))
+        return;
+    gint total = gtk_widget_get_allocated_height(GTK_WIDGET(object));
+    if (total <= 0)
+        return;
+    gint height = total - gtk_paned_get_position(GTK_PANED(object));
+    if (height > 60 && height < 900)
+        app->config->panel_height = height;
+}
+
 GtkWidget *lc_window_build(LcApp *app)
 {
     GtkWidget *win = gtk_application_window_new(app->gtk);
@@ -411,7 +469,13 @@ GtkWidget *lc_window_build(LcApp *app)
 
     gtk_box_pack_start(GTK_BOX(main_box), build_find_bar(app), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(main_box), stack, TRUE, TRUE, 0);
-    gtk_paned_pack2(GTK_PANED(paned), main_box, TRUE, FALSE);
+
+    GtkWidget *vpaned = gtk_paned_new(GTK_ORIENTATION_VERTICAL);
+    app->main_paned = vpaned;
+    gtk_paned_pack1(GTK_PANED(vpaned), main_box, TRUE, FALSE);
+    gtk_paned_pack2(GTK_PANED(vpaned), build_panel(app), FALSE, FALSE);
+    g_signal_connect(vpaned, "notify::position", G_CALLBACK(on_panel_position), app);
+    gtk_paned_pack2(GTK_PANED(paned), vpaned, TRUE, FALSE);
 
     gtk_box_pack_start(GTK_BOX(root), paned, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(root), build_statusbar(app), FALSE, FALSE, 0);

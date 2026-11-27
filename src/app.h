@@ -47,6 +47,13 @@ struct _LcApp {
 
     GtkWidget *panel_revealer;
     GtkWidget *panel_notebook;
+    GtkWidget *terminal;
+    GtkWidget *terminal_page;
+    GtkWidget *runner_view;
+    GtkTextBuffer *runner_buffer;
+    GtkWidget *output_page;
+    GSubprocess *runner_proc;
+    guint runner_generation;
     GtkWidget *problems_view;
     GtkListStore *problems_store;
 

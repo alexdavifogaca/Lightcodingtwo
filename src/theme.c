@@ -386,6 +386,7 @@ gchar *lc_theme_css(LcTheme *t)
         ".lc-problem-warning { color: @lc_warning; }\n"
         ".lc-problem-info { color: @lc_info; }\n"
         ".lc-terminal { padding: 4px; background: @lc_bg; }\n"
+        ".lc-runner { background: @lc_bg; color: @lc_fg; font-size: 12px; }\n"
         ".lc-toolbar { background: @lc_panel; border-bottom: 1px solid @lc_border; padding: 3px 6px; }\n"
         ".lc-toolbar button { background: transparent; border: none; box-shadow: none;"
         "  color: @lc_muted; border-radius: 5px; padding: 3px 8px; }\n"

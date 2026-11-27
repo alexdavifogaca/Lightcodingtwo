@@ -1,7 +1,9 @@
 #include "app.h"
 #include "editor.h"
 #include "filetree.h"
+#include "runner.h"
 #include "settings.h"
+#include "terminal.h"
 #include "utils.h"
 
 #include <stdarg.h>
@@ -118,6 +120,9 @@ void lc_app_apply_theme(LcApp *app)
         g_clear_error(&err);
     }
     g_free(css);
+    if (app->terminal)
+        lc_terminal_apply_theme(app->terminal, app);
+    lc_runner_apply_theme(app);
 }
 
 void lc_app_set_theme(LcApp *app, const gchar *id)
@@ -131,6 +136,15 @@ void lc_app_set_theme(LcApp *app, const gchar *id)
     g_free(app->config->theme);
     app->config->theme = g_strdup(id);
     lc_app_apply_theme(app);
+    if (app->notebook) {
+        gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook));
+        for (gint i = 0; i < n; i++) {
+            GtkWidget *child = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app->notebook), i);
+            LcEditor *ed = g_object_get_data(G_OBJECT(child), "lc-editor");
+            if (ed)
+                lc_editor_apply_theme(ed);
+        }
+    }
     lc_app_status(app, "Theme: %s", t->name);
 }
 
@@ -360,6 +374,102 @@ void lc_app_toggle_sidebar(LcApp *app)
     gboolean visible = gtk_revealer_get_reveal_child(GTK_REVEALER(app->sidebar_revealer));
     gtk_revealer_set_reveal_child(GTK_REVEALER(app->sidebar_revealer), !visible);
     app->config->show_sidebar = !visible;
+}
+
+void lc_app_show_panel(LcApp *app, gboolean show)
+{
+    if (!app || !app->panel_revealer)
+        return;
+    gtk_revealer_set_reveal_child(GTK_REVEALER(app->panel_revealer), show);
+    app->config->show_terminal = show;
+    if (show && app->main_paned) {
+        gint total = gtk_widget_get_allocated_height(app->main_paned);
+        gint height = CLAMP(app->config->panel_height, 80, 600);
+        if (total > height + 120)
+            gtk_paned_set_position(GTK_PANED(app->main_paned), total - height);
+    }
+}
+
+void lc_app_toggle_panel(LcApp *app)
+{
+    if (!app || !app->panel_revealer)
+        return;
+    gboolean visible = gtk_revealer_get_reveal_child(GTK_REVEALER(app->panel_revealer));
+    if (!visible && app->panel_notebook &&
+        gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->panel_notebook)) == 0) {
+        lc_app_open_terminal(app);
+        return;
+    }
+    lc_app_show_panel(app, !visible);
+}
+
+void lc_app_panel_add(LcApp *app, GtkWidget *child, const gchar *title, gboolean closable)
+{
+    if (!app || !app->panel_notebook || !child)
+        return;
+    gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->panel_notebook));
+    for (gint i = 0; i < n; i++) {
+        if (gtk_notebook_get_nth_page(GTK_NOTEBOOK(app->panel_notebook), i) == child) {
+            gtk_notebook_set_current_page(GTK_NOTEBOOK(app->panel_notebook), i);
+            lc_app_show_panel(app, TRUE);
+            return;
+        }
+    }
+    GtkWidget *label = gtk_label_new(title && *title ? title : "Panel");
+    gint index = gtk_notebook_append_page(GTK_NOTEBOOK(app->panel_notebook), child, label);
+    gtk_notebook_set_tab_reorderable(GTK_NOTEBOOK(app->panel_notebook), child, TRUE);
+    gtk_widget_show_all(child);
+    gtk_widget_show(label);
+    gtk_notebook_set_current_page(GTK_NOTEBOOK(app->panel_notebook), index);
+    lc_app_show_panel(app, TRUE);
+}
+
+void lc_app_panel_show(LcApp *app, GtkWidget *child)
+{
+    if (!app || !app->panel_notebook || !child)
+        return;
+    gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->panel_notebook));
+    for (gint i = 0; i < n; i++) {
+        if (gtk_notebook_get_nth_page(GTK_NOTEBOOK(app->panel_notebook), i) == child) {
+            gtk_notebook_set_current_page(GTK_NOTEBOOK(app->panel_notebook), i);
+            lc_app_show_panel(app, TRUE);
+            return;
+        }
+    }
+}
+
+static gboolean spawn_terminal_idle(gpointer data)
+{
+    LcApp *app = data;
+    if (app->terminal)
+        lc_terminal_spawn(app->terminal, app);
+    return G_SOURCE_REMOVE;
+}
+
+void lc_app_open_terminal(LcApp *app)
+{
+    if (!app || !app->panel_notebook)
+        return;
+    if (!app->terminal) {
+        GtkWidget *page = lc_terminal_new(app);
+        app->terminal_page = page;
+        lc_app_panel_add(app, page, "Terminal", TRUE);
+        g_idle_add(spawn_terminal_idle, app);
+    } else {
+        lc_app_panel_show(app, app->terminal_page);
+    }
+    lc_app_show_panel(app, TRUE);
+    lc_terminal_focus(app->terminal);
+}
+
+void lc_app_run_current(LcApp *app)
+{
+    lc_runner_run(app);
+}
+
+void lc_app_stop_run(LcApp *app)
+{
+    lc_runner_stop(app);
 }
 
 void lc_app_open_folder_dialog(LcApp *app)
@@ -715,6 +825,26 @@ static void refresh_filetree_activated(LcApp *app, gpointer data)
     lc_app_refresh_filetree(app);
 }
 
+static void run_activated(LcApp *app, gpointer data)
+{
+    lc_app_run_current(app);
+}
+
+static void stop_run_activated(LcApp *app, gpointer data)
+{
+    lc_app_stop_run(app);
+}
+
+static void terminal_activated(LcApp *app, gpointer data)
+{
+    lc_app_open_terminal(app);
+}
+
+static void toggle_panel_activated(LcApp *app, gpointer data)
+{
+    lc_app_toggle_panel(app);
+}
+
 static void new_file_activated(LcApp *app, gpointer data)
 {
     lc_app_new_file(app);
@@ -818,6 +948,13 @@ static void register_commands(LcApp *app)
                        settings_activated, NULL);
     lc_app_add_command(app, "refresh_filetree", "Refresh Explorer", NULL,
                        refresh_filetree_activated, NULL);
+    lc_app_add_command(app, "run", "Run Current File", "F5", run_activated, NULL);
+    lc_app_add_command(app, "stop_run", "Stop Running", "<Shift>F5",
+                       stop_run_activated, NULL);
+    lc_app_add_command(app, "terminal", "Terminal", "<Ctrl>grave",
+                       terminal_activated, NULL);
+    lc_app_add_command(app, "toggle_panel", "Toggle Panel", "<Ctrl>j",
+                       toggle_panel_activated, NULL);
     lc_app_add_command(app, "about", "About LightCode", NULL, about_activated, NULL);
     lc_app_add_command(app, "quit", "Quit LightCode", "<Ctrl>q", quit_activated, NULL);
 }
@@ -854,6 +991,8 @@ void lc_app_build_ui(LcApp *app)
     app->window = lc_window_build(app);
     g_signal_connect(app->notebook, "switch-page", G_CALLBACK(on_switch_page), app);
     g_signal_connect(app->window, "destroy", G_CALLBACK(on_window_destroy), app);
+    if (app->config->show_terminal)
+        lc_app_open_terminal(app);
 }
 
 void lc_app_save_session(LcApp *app)
@@ -914,6 +1053,8 @@ void lc_app_free(LcApp *app)
         return;
     if (app->status_timeout)
         g_source_remove(app->status_timeout);
+    if (app->runner_proc)
+        g_subprocess_force_exit(app->runner_proc);
     g_free(app->project_root);
     if (app->commands)
         g_hash_table_destroy(app->commands);
