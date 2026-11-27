@@ -58,12 +58,22 @@ static GtkWidget *build_menu(LcApp *app)
     gtk_popover_set_position(GTK_POPOVER(pop), GTK_POS_BOTTOM);
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
     gtk_container_set_border_width(GTK_CONTAINER(box), 4);
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "New File", "Ctrl+N", "new_file"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Open File…", "Ctrl+O", "open_file"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Open Folder…", "Ctrl+Shift+O", "open_folder"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Toggle Sidebar", "Ctrl+B", "toggle_sidebar"));
+    GtkWidget *sep1 = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+    gtk_widget_set_margin_top(sep1, 4);
+    gtk_widget_set_margin_bottom(sep1, 4);
+    gtk_container_add(GTK_CONTAINER(box), sep1);
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Save", "Ctrl+S", "save"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Save As…", "Ctrl+Shift+S", "save_as"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Close Tab", "Ctrl+W", "close_tab"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Go to Line…", "Ctrl+G", "goto_line"));
     GtkWidget *sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
     gtk_widget_set_margin_top(sep, 4);
     gtk_widget_set_margin_bottom(sep, 4);
     gtk_container_add(GTK_CONTAINER(box), sep);
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Toggle Sidebar", "Ctrl+B", "toggle_sidebar"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "About LightCode", NULL, "about"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Quit", "Ctrl+Q", "quit"));
     gtk_container_add(GTK_CONTAINER(pop), box);
@@ -80,6 +90,15 @@ static GtkWidget *build_header(LcApp *app)
     GtkWidget *left = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
     gtk_box_pack_start(GTK_BOX(left),
         command_icon_button(app, "view-list-symbolic", "Toggle sidebar (Ctrl+B)", "toggle_sidebar"),
+        FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(left),
+        command_icon_button(app, "document-new-symbolic", "New file (Ctrl+N)", "new_file"),
+        FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(left),
+        command_icon_button(app, "document-open-symbolic", "Open file (Ctrl+O)", "open_file"),
+        FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(left),
+        command_icon_button(app, "document-save-symbolic", "Save (Ctrl+S)", "save"),
         FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(left),
         command_icon_button(app, "folder-open-symbolic", "Open folder (Ctrl+Shift+O)", "open_folder"),
@@ -143,11 +162,23 @@ static GtkWidget *build_welcome(LcApp *app)
 
     GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
     gtk_widget_set_halign(actions, GTK_ALIGN_CENTER);
+    GtkWidget *newb = gtk_button_new_with_label("New File");
+    lc_gtk_add_css_class(newb, "lc-primary-button");
+    g_object_set_data_full(G_OBJECT(newb), "lc-command", g_strdup("new_file"), g_free);
+    g_signal_connect(newb, "clicked", G_CALLBACK(command_button_clicked), app);
+    gtk_box_pack_start(GTK_BOX(actions), newb, FALSE, FALSE, 0);
+
     GtkWidget *open = gtk_button_new_with_label("Open Folder");
-    lc_gtk_add_css_class(open, "lc-primary-button");
+    lc_gtk_add_css_class(open, "lc-action-button");
     g_object_set_data_full(G_OBJECT(open), "lc-command", g_strdup("open_folder"), g_free);
     g_signal_connect(open, "clicked", G_CALLBACK(command_button_clicked), app);
     gtk_box_pack_start(GTK_BOX(actions), open, FALSE, FALSE, 0);
+
+    GtkWidget *openf = gtk_button_new_with_label("Open File");
+    lc_gtk_add_css_class(openf, "lc-action-button");
+    g_object_set_data_full(G_OBJECT(openf), "lc-command", g_strdup("open_file"), g_free);
+    g_signal_connect(openf, "clicked", G_CALLBACK(command_button_clicked), app);
+    gtk_box_pack_start(GTK_BOX(actions), openf, FALSE, FALSE, 0);
 
     GtkWidget *about = gtk_button_new_with_label("About");
     lc_gtk_add_css_class(about, "lc-action-button");
@@ -156,7 +187,7 @@ static GtkWidget *build_welcome(LcApp *app)
     gtk_box_pack_start(GTK_BOX(actions), about, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), actions, FALSE, FALSE, 0);
 
-    GtkWidget *hint = gtk_label_new("Ctrl+B  sidebar   ·   Ctrl+Q  quit");
+    GtkWidget *hint = gtk_label_new("Ctrl+N  new   ·   Ctrl+O  open   ·   Ctrl+S  save   ·   Ctrl+B  sidebar");
     lc_gtk_add_css_class(hint, "lc-welcome-hint");
     gtk_widget_set_margin_top(hint, 16);
     gtk_box_pack_start(GTK_BOX(box), hint, FALSE, FALSE, 0);

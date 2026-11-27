@@ -18,6 +18,8 @@ set(LC_SOURCES
     src/config.c
     src/theme.c
     src/utils.c
+    src/syntax.c
+    src/editor.c
 )
 
 add_executable(lightcode ${LC_SOURCES})

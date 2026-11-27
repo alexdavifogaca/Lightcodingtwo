@@ -1,8 +1,10 @@
 #include "app.h"
+#include "editor.h"
 #include "utils.h"
 
 #include <stdarg.h>
 #include <string.h>
+#include <stdlib.h>
 
 static void command_free(LcCommand *cmd)
 {
@@ -130,11 +132,76 @@ void lc_app_set_theme(LcApp *app, const gchar *id)
     lc_app_status(app, "Theme: %s", t->name);
 }
 
+LcEditor *lc_app_current_editor(LcApp *app)
+{
+    if (!app || !app->notebook)
+        return NULL;
+    gint page = gtk_notebook_get_current_page(GTK_NOTEBOOK(app->notebook));
+    if (page < 0)
+        return NULL;
+    GtkWidget *child = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app->notebook), page);
+    return child ? g_object_get_data(G_OBJECT(child), "lc-editor") : NULL;
+}
+
+LcEditor *lc_app_find_editor(LcApp *app, const gchar *path)
+{
+    if (!app || !path || !app->notebook)
+        return NULL;
+    gchar *abs = g_canonicalize_filename(path, NULL);
+    gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook));
+    LcEditor *found = NULL;
+    for (gint i = 0; i < n; i++) {
+        GtkWidget *child = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app->notebook), i);
+        LcEditor *ed = child ? g_object_get_data(G_OBJECT(child), "lc-editor") : NULL;
+        if (ed && g_strcmp0(lc_editor_path(ed), abs) == 0) {
+            found = ed;
+            break;
+        }
+    }
+    g_free(abs);
+    return found;
+}
+
+static gint page_for_editor(LcApp *app, LcEditor *ed)
+{
+    if (!app || !ed || !app->notebook)
+        return -1;
+    GtkWidget *target = lc_editor_widget(ed);
+    gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook));
+    for (gint i = 0; i < n; i++) {
+        if (gtk_notebook_get_nth_page(GTK_NOTEBOOK(app->notebook), i) == target)
+            return i;
+    }
+    return -1;
+}
+
+void lc_app_update_tab(LcApp *app, LcEditor *ed)
+{
+    if (!app || !ed)
+        return;
+    gint page = page_for_editor(app, ed);
+    if (page < 0)
+        return;
+    GtkWidget *child = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app->notebook), page);
+    GtkWidget *title = g_object_get_data(G_OBJECT(child), "lc-tab-title");
+    GtkWidget *dot = g_object_get_data(G_OBJECT(child), "lc-tab-dot");
+    if (title) {
+        gtk_label_set_text(GTK_LABEL(title), lc_editor_display_name(ed));
+        gchar *tip = ed && lc_editor_path(ed) ? g_strdup(lc_editor_path(ed))
+                                              : g_strdup("Untitled file");
+        gtk_widget_set_tooltip_text(title, tip);
+        g_free(tip);
+    }
+    if (dot)
+        gtk_label_set_text(GTK_LABEL(dot), lc_editor_is_modified(ed) ? "●" : "");
+}
+
 void lc_app_update_title(LcApp *app)
 {
     if (!app || !app->window)
         return;
-    const gchar *file = "LightCode";
+    LcEditor *ed = lc_app_current_editor(app);
+    const gchar *file = ed ? lc_editor_display_name(ed) : "LightCode";
     gchar *folder = app->project_root ? g_path_get_basename(app->project_root) : g_strdup("No folder");
     if (app->title_file)
         gtk_label_set_text(GTK_LABEL(app->title_file), file);
@@ -152,19 +219,36 @@ void lc_app_update_status(LcApp *app)
 {
     if (!app)
         return;
-    if (app->status_pos)
-        gtk_label_set_text(GTK_LABEL(app->status_pos), "Ln 1, Col 1");
+    LcEditor *ed = lc_app_current_editor(app);
+    if (app->status_pos) {
+        if (ed) {
+            gint line = 1, col = 1;
+            lc_editor_cursor_position(ed, &line, &col);
+            gchar *p = g_strdup_printf("Ln %d, Col %d", line, col);
+            gtk_label_set_text(GTK_LABEL(app->status_pos), p);
+            g_free(p);
+        } else {
+            gtk_label_set_text(GTK_LABEL(app->status_pos), "Ln 1, Col 1");
+        }
+    }
     if (app->status_lang)
-        gtk_label_set_text(GTK_LABEL(app->status_lang), "Plain Text");
-    if (app->status_save)
-        gtk_label_set_text(GTK_LABEL(app->status_save), "");
-    if (app->status_lsp)
-        gtk_label_set_text(GTK_LABEL(app->status_lsp), "LSP off");
+        gtk_label_set_text(GTK_LABEL(app->status_lang),
+                           ed ? lc_editor_language_name(ed) : "Plain Text");
+    if (app->status_save) {
+        if (!ed)
+            gtk_label_set_text(GTK_LABEL(app->status_save), "");
+        else if (lc_editor_is_modified(ed))
+            gtk_label_set_text(GTK_LABEL(app->status_save), "● Modified");
+        else
+            gtk_label_set_text(GTK_LABEL(app->status_save), "✓ Saved");
+    }
     if (app->status_branch) {
         gchar *branch = lc_git_branch_for_path(app->project_root);
         gtk_label_set_text(GTK_LABEL(app->status_branch), branch ? branch : "");
         g_free(branch);
     }
+    if (app->status_lsp)
+        gtk_label_set_text(GTK_LABEL(app->status_lsp), "LSP off");
     lc_app_update_title(app);
 }
 
@@ -247,6 +331,240 @@ void lc_app_refresh_filetree(LcApp *app)
     }
 }
 
+static gboolean save_editor_as(LcApp *app, LcEditor *ed)
+{
+    if (!ed)
+        return FALSE;
+    GtkWidget *dlg = gtk_file_chooser_dialog_new(
+        "Save File As", GTK_WINDOW(app->window), GTK_FILE_CHOOSER_ACTION_SAVE,
+        "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
+    gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dlg), TRUE);
+    if (lc_editor_path(ed)) {
+        gchar *dir = g_path_get_dirname(lc_editor_path(ed));
+        gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(dlg), dir);
+        gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dlg),
+                                          lc_editor_display_name(ed));
+        g_free(dir);
+    } else if (app->project_root) {
+        gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(dlg), app->project_root);
+        gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dlg), "untitled.txt");
+    }
+    gboolean ok = FALSE;
+    if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_ACCEPT) {
+        gchar *path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dlg));
+        if (path) {
+            GError *err = NULL;
+            if (lc_editor_save(ed, path, &err)) {
+                status_timed(app, "Saved %s", lc_editor_display_name(ed));
+                ok = TRUE;
+            } else {
+                lc_app_status(app, "Save failed: %s", err ? err->message : "unknown error");
+                g_clear_error(&err);
+            }
+            g_free(path);
+        }
+    }
+    gtk_widget_destroy(dlg);
+    return ok;
+}
+
+static gboolean save_editor(LcApp *app, LcEditor *ed)
+{
+    if (!ed)
+        return FALSE;
+    if (!lc_editor_path(ed))
+        return save_editor_as(app, ed);
+    GError *err = NULL;
+    if (!lc_editor_save(ed, NULL, &err)) {
+        lc_app_status(app, "Save failed: %s", err ? err->message : "unknown error");
+        g_clear_error(&err);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static gboolean confirm_close(LcApp *app, LcEditor *ed)
+{
+    if (!lc_editor_is_modified(ed))
+        return TRUE;
+    GtkWidget *dlg = gtk_message_dialog_new(GTK_WINDOW(app->window),
+        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+        GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE,
+        "Save changes to “%s” before closing?", lc_editor_display_name(ed));
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dlg),
+        "Your changes will be lost if you don't save them.");
+    gtk_dialog_add_button(GTK_DIALOG(dlg), "_Cancel", GTK_RESPONSE_CANCEL);
+    gtk_dialog_add_button(GTK_DIALOG(dlg), "_Discard", GTK_RESPONSE_REJECT);
+    gtk_dialog_add_button(GTK_DIALOG(dlg), "_Save", GTK_RESPONSE_ACCEPT);
+    gint response = gtk_dialog_run(GTK_DIALOG(dlg));
+    gtk_widget_destroy(dlg);
+    if (response == GTK_RESPONSE_ACCEPT)
+        return save_editor(app, ed);
+    return response == GTK_RESPONSE_REJECT;
+}
+
+static void on_tab_close_clicked(GtkButton *b, gpointer data)
+{
+    LcApp *app = g_object_get_data(G_OBJECT(b), "lc-app");
+    GtkWidget *page = g_object_get_data(G_OBJECT(b), "lc-page");
+    LcEditor *ed = page ? g_object_get_data(G_OBJECT(page), "lc-editor") : NULL;
+    if (app && ed)
+        lc_app_close_editor(app, ed);
+}
+
+static void add_editor_tab(LcApp *app, LcEditor *ed)
+{
+    GtkWidget *page = lc_editor_widget(ed);
+    g_object_set_data_full(G_OBJECT(page), "lc-editor", ed,
+                           (GDestroyNotify)lc_editor_free);
+
+    GtkWidget *tab = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *title = gtk_label_new(lc_editor_display_name(ed));
+    lc_gtk_add_css_class(title, "lc-tab-title");
+    gtk_label_set_ellipsize(GTK_LABEL(title), PANGO_ELLIPSIZE_MIDDLE);
+    gtk_label_set_max_width_chars(GTK_LABEL(title), 22);
+    GtkWidget *dot = gtk_label_new("");
+    lc_gtk_add_css_class(dot, "lc-tab-modified");
+    GtkWidget *close = gtk_button_new_with_label("×");
+    gtk_button_set_relief(GTK_BUTTON(close), GTK_RELIEF_NONE);
+    lc_gtk_add_css_class(close, "lc-tab-close");
+    gtk_widget_set_tooltip_text(close, "Close tab (Ctrl+W)");
+    g_object_set_data(G_OBJECT(close), "lc-page", page);
+    g_object_set_data(G_OBJECT(close), "lc-app", app);
+    g_signal_connect(close, "clicked", G_CALLBACK(on_tab_close_clicked), NULL);
+    gtk_box_pack_start(GTK_BOX(tab), title, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(tab), dot, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(tab), close, FALSE, FALSE, 0);
+    gtk_widget_show_all(tab);
+
+    gint idx = gtk_notebook_append_page(GTK_NOTEBOOK(app->notebook), page, tab);
+    gtk_notebook_set_tab_reorderable(GTK_NOTEBOOK(app->notebook), page, TRUE);
+    g_object_set_data(G_OBJECT(page), "lc-tab-title", title);
+    g_object_set_data(G_OBJECT(page), "lc-tab-dot", dot);
+    gtk_notebook_set_current_page(GTK_NOTEBOOK(app->notebook), idx);
+    gtk_widget_show_all(page);
+    lc_app_hide_welcome(app);
+    lc_app_update_tab(app, ed);
+    lc_app_update_status(app);
+    lc_editor_focus(ed);
+}
+
+void lc_app_open_file(LcApp *app, const gchar *path, gint line)
+{
+    if (!app || !path || !*path)
+        return;
+    gchar *abs = g_canonicalize_filename(path, NULL);
+    if (g_file_test(abs, G_FILE_TEST_IS_DIR)) {
+        lc_app_open_folder(app, abs);
+        g_free(abs);
+        return;
+    }
+    LcEditor *existing = lc_app_find_editor(app, abs);
+    if (existing) {
+        gint page = page_for_editor(app, existing);
+        if (page >= 0)
+            gtk_notebook_set_current_page(GTK_NOTEBOOK(app->notebook), page);
+        if (line > 0)
+            lc_editor_goto_line(existing, (guint)line, 1);
+        lc_editor_focus(existing);
+        g_free(abs);
+        return;
+    }
+    LcEditor *ed = lc_editor_new(app, abs);
+    if (!ed) {
+        g_free(abs);
+        return;
+    }
+    add_editor_tab(app, ed);
+    if (line > 0)
+        lc_editor_goto_line(ed, (guint)line, 1);
+    lc_config_add_recent(app->config, abs);
+    lc_app_status(app, "Opened %s", lc_editor_display_name(ed));
+    g_free(abs);
+}
+
+void lc_app_new_file(LcApp *app)
+{
+    if (!app)
+        return;
+    LcEditor *ed = lc_editor_new(app, NULL);
+    if (!ed)
+        return;
+    add_editor_tab(app, ed);
+    lc_app_status(app, "New untitled file");
+}
+
+void lc_app_save_current(LcApp *app)
+{
+    LcEditor *ed = lc_app_current_editor(app);
+    if (ed)
+        save_editor(app, ed);
+}
+
+void lc_app_save_current_as(LcApp *app)
+{
+    LcEditor *ed = lc_app_current_editor(app);
+    if (ed)
+        save_editor_as(app, ed);
+}
+
+void lc_app_close_editor(LcApp *app, LcEditor *ed)
+{
+    if (!app || !ed)
+        return;
+    if (!confirm_close(app, ed))
+        return;
+    gint page = page_for_editor(app, ed);
+    if (page < 0)
+        return;
+    gtk_notebook_remove_page(GTK_NOTEBOOK(app->notebook), page);
+    if (gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook)) == 0)
+        lc_app_show_welcome(app);
+    lc_app_update_status(app);
+}
+
+void lc_app_close_current(LcApp *app)
+{
+    LcEditor *ed = lc_app_current_editor(app);
+    if (ed)
+        lc_app_close_editor(app, ed);
+}
+
+void lc_app_on_editor_changed(LcApp *app, LcEditor *ed)
+{
+    lc_app_update_tab(app, ed);
+    lc_app_update_status(app);
+}
+
+void lc_app_on_editor_saved(LcApp *app, LcEditor *ed)
+{
+    lc_app_update_tab(app, ed);
+    lc_app_update_status(app);
+    status_timed(app, "Saved %s", lc_editor_display_name(ed));
+}
+
+void lc_app_on_editor_cursor(LcApp *app, LcEditor *ed)
+{
+    if (lc_app_current_editor(app) == ed)
+        lc_app_update_status(app);
+}
+
+void lc_app_on_editor_focus(LcApp *app, LcEditor *ed)
+{
+    if (lc_app_current_editor(app) == ed)
+        lc_app_update_status(app);
+}
+
+static void on_switch_page(GtkNotebook *notebook, GtkWidget *page, guint page_num,
+                           gpointer data)
+{
+    LcApp *app = data;
+    LcEditor *ed = g_object_get_data(G_OBJECT(page), "lc-editor");
+    if (ed)
+        lc_app_hide_welcome(app);
+    lc_app_update_status(app);
+}
+
 static void about_activated(LcApp *app, gpointer data)
 {
     GtkWidget *dlg = gtk_about_dialog_new();
@@ -279,10 +597,95 @@ static void toggle_sidebar_activated(LcApp *app, gpointer data)
     lc_app_toggle_sidebar(app);
 }
 
+static void new_file_activated(LcApp *app, gpointer data)
+{
+    lc_app_new_file(app);
+}
+
+static void open_file_activated(LcApp *app, gpointer data)
+{
+    if (!app->window)
+        return;
+    GtkWidget *dlg = gtk_file_chooser_dialog_new(
+        "Open File", GTK_WINDOW(app->window), GTK_FILE_CHOOSER_ACTION_OPEN,
+        "_Cancel", GTK_RESPONSE_CANCEL, "_Open", GTK_RESPONSE_ACCEPT, NULL);
+    gtk_file_chooser_set_select_multiple(GTK_FILE_CHOOSER(dlg), TRUE);
+    if (app->project_root)
+        gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(dlg), app->project_root);
+    if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_ACCEPT) {
+        GSList *files = gtk_file_chooser_get_filenames(GTK_FILE_CHOOSER(dlg));
+        for (GSList *l = files; l; l = l->next)
+            lc_app_open_file(app, l->data, 0);
+        g_slist_free_full(files, g_free);
+    }
+    gtk_widget_destroy(dlg);
+}
+
+static void save_activated(LcApp *app, gpointer data) { lc_app_save_current(app); }
+static void save_as_activated(LcApp *app, gpointer data) { lc_app_save_current_as(app); }
+static void close_tab_activated(LcApp *app, gpointer data) { lc_app_close_current(app); }
+
+static void next_tab_activated(LcApp *app, gpointer data)
+{
+    gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook));
+    if (n < 2)
+        return;
+    gint cur = gtk_notebook_get_current_page(GTK_NOTEBOOK(app->notebook));
+    gtk_notebook_set_current_page(GTK_NOTEBOOK(app->notebook), (cur + 1) % n);
+}
+
+static void prev_tab_activated(LcApp *app, gpointer data)
+{
+    gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook));
+    if (n < 2)
+        return;
+    gint cur = gtk_notebook_get_current_page(GTK_NOTEBOOK(app->notebook));
+    gtk_notebook_set_current_page(GTK_NOTEBOOK(app->notebook), (cur - 1 + n) % n);
+}
+
+static void toggle_comment_activated(LcApp *app, gpointer data)
+{
+    LcEditor *ed = lc_app_current_editor(app);
+    if (ed)
+        lc_editor_toggle_comment(ed);
+}
+
+static void goto_line_activated(LcApp *app, gpointer data)
+{
+    LcEditor *ed = lc_app_current_editor(app);
+    if (!ed)
+        return;
+    GtkWidget *dlg = gtk_dialog_new_with_buttons("Go to Line", GTK_WINDOW(app->window),
+        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+        "_Cancel", GTK_RESPONSE_CANCEL, "_Go", GTK_RESPONSE_ACCEPT, NULL);
+    GtkWidget *entry = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "Line number");
+    gtk_container_set_border_width(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dlg))), 12);
+    gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dlg))), entry, FALSE, FALSE, 0);
+    gtk_widget_show(entry);
+    if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_ACCEPT) {
+        gint line = atoi(gtk_entry_get_text(GTK_ENTRY(entry)));
+        if (line > 0)
+            lc_editor_goto_line(ed, (guint)line, 1);
+    }
+    gtk_widget_destroy(dlg);
+}
+
 static void register_commands(LcApp *app)
 {
+    lc_app_add_command(app, "new_file", "New File", "<Ctrl>n", new_file_activated, NULL);
+    lc_app_add_command(app, "open_file", "Open File…", "<Ctrl>o", open_file_activated, NULL);
     lc_app_add_command(app, "open_folder", "Open Folder…", "<Ctrl><Shift>o",
                        open_folder_activated, NULL);
+    lc_app_add_command(app, "save", "Save", "<Ctrl>s", save_activated, NULL);
+    lc_app_add_command(app, "save_as", "Save As…", "<Ctrl><Shift>s", save_as_activated, NULL);
+    lc_app_add_command(app, "close_tab", "Close Tab", "<Ctrl>w", close_tab_activated, NULL);
+    lc_app_add_command(app, "next_tab", "Next Tab", "<Ctrl>Tab", next_tab_activated, NULL);
+    lc_app_add_command(app, "prev_tab", "Previous Tab", "<Ctrl><Shift>Tab",
+                       prev_tab_activated, NULL);
+    lc_app_add_command(app, "toggle_comment", "Toggle Comment", NULL,
+                       toggle_comment_activated, NULL);
+    lc_app_add_command(app, "goto_line", "Go to Line…", "<Ctrl>g", goto_line_activated, NULL);
     lc_app_add_command(app, "toggle_sidebar", "Toggle Sidebar", "<Ctrl>b",
                        toggle_sidebar_activated, NULL);
     lc_app_add_command(app, "about", "About LightCode", NULL, about_activated, NULL);
@@ -319,12 +722,52 @@ static void on_window_destroy(GtkWidget *widget, gpointer data)
 void lc_app_build_ui(LcApp *app)
 {
     app->window = lc_window_build(app);
+    g_signal_connect(app->notebook, "switch-page", G_CALLBACK(on_switch_page), app);
     g_signal_connect(app->window, "destroy", G_CALLBACK(on_window_destroy), app);
 }
 
 void lc_app_save_session(LcApp *app)
 {
-    (void)app;
+    if (!app)
+        return;
+    g_ptr_array_set_size(app->config->session_files, 0);
+    gint active = gtk_notebook_get_current_page(GTK_NOTEBOOK(app->notebook));
+    gint active_index = -1;
+    gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook));
+    for (gint i = 0; i < n; i++) {
+        GtkWidget *child = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app->notebook), i);
+        LcEditor *ed = g_object_get_data(G_OBJECT(child), "lc-editor");
+        const gchar *path = ed ? lc_editor_path(ed) : NULL;
+        if (path && *path) {
+            if (i == active)
+                active_index = (gint)app->config->session_files->len;
+            g_ptr_array_add(app->config->session_files, g_strdup(path));
+        }
+    }
+    app->config->session_active = active_index >= 0 ? active_index : 0;
+}
+
+void lc_app_restore_session(LcApp *app)
+{
+    if (!app || app->session_restore)
+        return;
+    app->session_restore = 1;
+    if (app->config->last_folder && g_file_test(app->config->last_folder, G_FILE_TEST_IS_DIR))
+        lc_app_open_folder(app, app->config->last_folder);
+    for (guint i = 0; i < app->config->session_files->len; i++) {
+        const gchar *path = g_ptr_array_index(app->config->session_files, i);
+        if (g_file_test(path, G_FILE_TEST_IS_REGULAR))
+            lc_app_open_file(app, path, 0);
+    }
+    gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook));
+    if (n > 0) {
+        gint active = app->config->session_active;
+        if (active < 0 || active >= n)
+            active = 0;
+        gtk_notebook_set_current_page(GTK_NOTEBOOK(app->notebook), active);
+    } else {
+        lc_app_show_welcome(app);
+    }
 }
 
 void lc_app_save_state(LcApp *app)
