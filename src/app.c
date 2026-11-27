@@ -1,5 +1,7 @@
 #include "app.h"
 #include "editor.h"
+#include "filetree.h"
+#include "settings.h"
 #include "utils.h"
 
 #include <stdarg.h>
@@ -264,6 +266,93 @@ void lc_app_hide_welcome(LcApp *app)
         gtk_stack_set_visible_child_name(GTK_STACK(app->stack), "editors");
 }
 
+static void find_update_info(LcApp *app, gint count)
+{
+    if (!app || !app->find_info)
+        return;
+    const gchar *needle = app->find_entry
+        ? gtk_entry_get_text(GTK_ENTRY(app->find_entry)) : NULL;
+    if (!needle || !*needle) {
+        gtk_label_set_text(GTK_LABEL(app->find_info), "");
+        return;
+    }
+    if (count == 0) {
+        gtk_label_set_text(GTK_LABEL(app->find_info), "No results");
+        return;
+    }
+    gchar *text = g_strdup_printf("%d match%s", count, count == 1 ? "" : "es");
+    gtk_label_set_text(GTK_LABEL(app->find_info), text);
+    g_free(text);
+}
+
+void lc_app_find_show(LcApp *app, gboolean show)
+{
+    if (!app || !app->find_revealer || !app->find_entry)
+        return;
+    if (!show) {
+        gtk_revealer_set_reveal_child(GTK_REVEALER(app->find_revealer), FALSE);
+        LcEditor *ed = lc_app_current_editor(app);
+        if (ed) {
+            lc_editor_find_clear(ed);
+            lc_editor_focus(ed);
+        }
+        return;
+    }
+    LcEditor *ed = lc_app_current_editor(app);
+    if (!ed)
+        return;
+    GtkTextBuffer *buffer = lc_editor_buffer(ed);
+    if (gtk_text_buffer_get_has_selection(buffer)) {
+        GtkTextIter start, end;
+        gtk_text_buffer_get_selection_bounds(buffer, &start, &end);
+        gchar *text = gtk_text_buffer_get_text(buffer, &start, &end, FALSE);
+        if (text && *text && !strchr(text, '\n') && g_utf8_strlen(text, -1) < 200)
+            gtk_entry_set_text(GTK_ENTRY(app->find_entry), text);
+        g_free(text);
+    }
+    gtk_revealer_set_reveal_child(GTK_REVEALER(app->find_revealer), TRUE);
+    lc_app_find_update(app);
+    gtk_widget_grab_focus(app->find_entry);
+    gtk_editable_select_region(GTK_EDITABLE(app->find_entry), 0, -1);
+}
+
+void lc_app_find_update(LcApp *app)
+{
+    if (!app || !app->find_entry)
+        return;
+    LcEditor *ed = lc_app_current_editor(app);
+    const gchar *needle = gtk_entry_get_text(GTK_ENTRY(app->find_entry));
+    if (!ed) {
+        find_update_info(app, 0);
+        return;
+    }
+    if (!needle || !*needle) {
+        lc_editor_find_clear(ed);
+        find_update_info(app, 0);
+        return;
+    }
+    gint count = lc_editor_find(ed, needle, TRUE, TRUE);
+    find_update_info(app, count);
+}
+
+void lc_app_find_next(LcApp *app, gboolean forward)
+{
+    if (!app || !app->find_entry)
+        return;
+    const gchar *needle = gtk_entry_get_text(GTK_ENTRY(app->find_entry));
+    if (!needle || !*needle) {
+        lc_app_find_show(app, TRUE);
+        return;
+    }
+    LcEditor *ed = lc_app_current_editor(app);
+    if (!ed)
+        return;
+    if (app->find_revealer)
+        gtk_revealer_set_reveal_child(GTK_REVEALER(app->find_revealer), TRUE);
+    gint count = lc_editor_find(ed, needle, forward, FALSE);
+    find_update_info(app, count);
+}
+
 void lc_app_toggle_sidebar(LcApp *app)
 {
     if (!app || !app->sidebar_revealer)
@@ -317,17 +406,11 @@ void lc_app_refresh_filetree(LcApp *app)
 {
     if (!app)
         return;
-    if (app->sidebar_placeholder) {
-        if (app->project_root) {
-            gchar *rel = lc_home_relative(app->project_root);
-            gchar *text = g_strdup_printf("Project\n%s", rel);
-            gtk_label_set_text(GTK_LABEL(app->sidebar_placeholder), text);
-            g_free(text);
-            g_free(rel);
-        } else {
-            gtk_label_set_text(GTK_LABEL(app->sidebar_placeholder),
-                               "Open a folder to browse files.");
-        }
+    if (app->filetree)
+        lc_filetree_set_root(app->filetree, app->project_root);
+    if (app->palette_files) {
+        g_ptr_array_free(app->palette_files, TRUE);
+        app->palette_files = NULL;
     }
 }
 
@@ -597,6 +680,41 @@ static void toggle_sidebar_activated(LcApp *app, gpointer data)
     lc_app_toggle_sidebar(app);
 }
 
+static void palette_activated(LcApp *app, gpointer data)
+{
+    lc_app_palette_show(app, 0);
+}
+
+static void quick_open_activated(LcApp *app, gpointer data)
+{
+    lc_app_quick_open(app);
+}
+
+static void find_activated(LcApp *app, gpointer data)
+{
+    lc_app_find_show(app, TRUE);
+}
+
+static void find_next_activated(LcApp *app, gpointer data)
+{
+    lc_app_find_next(app, TRUE);
+}
+
+static void find_prev_activated(LcApp *app, gpointer data)
+{
+    lc_app_find_next(app, FALSE);
+}
+
+static void settings_activated(LcApp *app, gpointer data)
+{
+    lc_settings_show(app);
+}
+
+static void refresh_filetree_activated(LcApp *app, gpointer data)
+{
+    lc_app_refresh_filetree(app);
+}
+
 static void new_file_activated(LcApp *app, gpointer data)
 {
     lc_app_new_file(app);
@@ -688,6 +806,18 @@ static void register_commands(LcApp *app)
     lc_app_add_command(app, "goto_line", "Go to Line…", "<Ctrl>g", goto_line_activated, NULL);
     lc_app_add_command(app, "toggle_sidebar", "Toggle Sidebar", "<Ctrl>b",
                        toggle_sidebar_activated, NULL);
+    lc_app_add_command(app, "palette", "Command Palette…", "<Ctrl><Shift>p",
+                       palette_activated, NULL);
+    lc_app_add_command(app, "quick_open", "Quick Open File…", "<Ctrl>p",
+                       quick_open_activated, NULL);
+    lc_app_add_command(app, "find", "Find in File…", "<Ctrl>f", find_activated, NULL);
+    lc_app_add_command(app, "find_next", "Find Next", "F3", find_next_activated, NULL);
+    lc_app_add_command(app, "find_prev", "Find Previous", "<Shift>F3",
+                       find_prev_activated, NULL);
+    lc_app_add_command(app, "settings", "Settings…", "<Ctrl>comma",
+                       settings_activated, NULL);
+    lc_app_add_command(app, "refresh_filetree", "Refresh Explorer", NULL,
+                       refresh_filetree_activated, NULL);
     lc_app_add_command(app, "about", "About LightCode", NULL, about_activated, NULL);
     lc_app_add_command(app, "quit", "Quit LightCode", "<Ctrl>q", quit_activated, NULL);
 }
@@ -789,6 +919,8 @@ void lc_app_free(LcApp *app)
         g_hash_table_destroy(app->commands);
     if (app->command_order)
         g_ptr_array_free(app->command_order, TRUE);
+    if (app->palette_files)
+        g_ptr_array_free(app->palette_files, TRUE);
     if (app->themes)
         g_ptr_array_free(app->themes, TRUE);
     if (app->css)

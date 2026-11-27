@@ -376,6 +376,7 @@ gchar *lc_theme_css(LcTheme *t)
         ".lc-palette-detail { font-size: 10px; color: @lc_muted; }\n"
         ".lc-find-bar { background: @lc_panel; border-bottom: 1px solid @lc_border; padding: 5px 8px; }\n"
         ".lc-find-bar entry { min-width: 220px; }\n"
+        ".lc-find-info { font-size: 11px; color: @lc_muted; }\n"
         ".lc-badge { background: alpha(@lc_accent, 0.18); color: @lc_accent;"
         "  border-radius: 10px; padding: 1px 7px; font-size: 10px; font-weight: 700; }\n"
         ".lc-badge-error { background: alpha(@lc_error, 0.18); color: @lc_error; }\n"

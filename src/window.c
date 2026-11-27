@@ -1,4 +1,6 @@
 #include "app.h"
+#include "filetree.h"
+#include "palette.h"
 #include "utils.h"
 
 static void command_button_clicked(GtkButton *b, gpointer data)
@@ -65,6 +67,13 @@ static GtkWidget *build_menu(LcApp *app)
     gtk_widget_set_margin_top(sep1, 4);
     gtk_widget_set_margin_bottom(sep1, 4);
     gtk_container_add(GTK_CONTAINER(box), sep1);
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Command Palette…", "Ctrl+Shift+P", "palette"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Quick Open File…", "Ctrl+P", "quick_open"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Find in File…", "Ctrl+F", "find"));
+    GtkWidget *sep2 = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+    gtk_widget_set_margin_top(sep2, 4);
+    gtk_widget_set_margin_bottom(sep2, 4);
+    gtk_container_add(GTK_CONTAINER(box), sep2);
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Save", "Ctrl+S", "save"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Save As…", "Ctrl+Shift+S", "save_as"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Close Tab", "Ctrl+W", "close_tab"));
@@ -74,6 +83,7 @@ static GtkWidget *build_menu(LcApp *app)
     gtk_widget_set_margin_bottom(sep, 4);
     gtk_container_add(GTK_CONTAINER(box), sep);
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Toggle Sidebar", "Ctrl+B", "toggle_sidebar"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Settings…", "Ctrl+,", "settings"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "About LightCode", NULL, "about"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Quit", "Ctrl+Q", "quit"));
     gtk_container_add(GTK_CONTAINER(pop), box);
@@ -125,6 +135,9 @@ static GtkWidget *build_header(LcApp *app)
     gtk_header_bar_set_custom_title(GTK_HEADER_BAR(hb), title);
 
     GtkWidget *right = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
+    gtk_box_pack_start(GTK_BOX(right),
+        command_icon_button(app, "edit-find-symbolic", "Quick open file (Ctrl+P)", "quick_open"),
+        FALSE, FALSE, 0);
     GtkWidget *menu_btn = gtk_menu_button_new();
     gtk_button_set_relief(GTK_BUTTON(menu_btn), GTK_RELIEF_NONE);
     gtk_widget_set_tooltip_text(menu_btn, "Menu");
@@ -214,6 +227,9 @@ static GtkWidget *build_sidebar(LcApp *app)
     gtk_widget_set_hexpand(label, TRUE);
     lc_gtk_add_css_class(label, "lc-section-title");
     gtk_box_pack_start(GTK_BOX(header), label, TRUE, TRUE, 0);
+    GtkWidget *refresh = command_icon_button(app, "view-refresh-symbolic",
+                                             "Refresh explorer", "refresh_filetree");
+    gtk_box_pack_end(GTK_BOX(header), refresh, FALSE, FALSE, 0);
     GtkWidget *open = command_icon_button(app, "folder-open-symbolic", "Open folder", "open_folder");
     gtk_box_pack_end(GTK_BOX(header), open, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), header, FALSE, FALSE, 0);
@@ -221,15 +237,8 @@ static GtkWidget *build_sidebar(LcApp *app)
     GtkWidget *content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_widget_set_vexpand(content, TRUE);
     app->sidebar_content = content;
-    GtkWidget *placeholder = gtk_label_new("Open a folder to browse files.");
-    gtk_label_set_xalign(GTK_LABEL(placeholder), 0.0f);
-    gtk_label_set_line_wrap(GTK_LABEL(placeholder), TRUE);
-    gtk_widget_set_margin_start(placeholder, 12);
-    gtk_widget_set_margin_end(placeholder, 12);
-    gtk_widget_set_margin_top(placeholder, 10);
-    lc_gtk_add_css_class(placeholder, "lc-empty");
-    app->sidebar_placeholder = placeholder;
-    gtk_box_pack_start(GTK_BOX(content), placeholder, FALSE, FALSE, 0);
+    app->filetree = lc_filetree_new(app);
+    gtk_box_pack_start(GTK_BOX(content), app->filetree, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(box), content, TRUE, TRUE, 0);
 
     GtkWidget *revealer = gtk_revealer_new();
@@ -276,6 +285,93 @@ static GtkWidget *build_statusbar(LcApp *app)
     return bar;
 }
 
+static void find_changed(GtkEditable *editable, gpointer data)
+{
+    lc_app_find_update(data);
+}
+
+static void find_activate(GtkEntry *entry, gpointer data)
+{
+    lc_app_find_next(data, TRUE);
+}
+
+static gboolean find_key_pressed(GtkWidget *widget, GdkEventKey *event, gpointer data)
+{
+    LcApp *app = data;
+    if (event->keyval == GDK_KEY_Return || event->keyval == GDK_KEY_KP_Enter) {
+        lc_app_find_next(app, !(event->state & GDK_SHIFT_MASK));
+        return TRUE;
+    }
+    if (event->keyval == GDK_KEY_Escape) {
+        lc_app_find_show(app, FALSE);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static void find_prev_clicked(GtkButton *b, gpointer data)
+{
+    lc_app_find_next(data, FALSE);
+}
+
+static void find_next_clicked(GtkButton *b, gpointer data)
+{
+    lc_app_find_next(data, TRUE);
+}
+
+static void find_close_clicked(GtkButton *b, gpointer data)
+{
+    lc_app_find_show(data, FALSE);
+}
+
+static void find_stop_search(GtkSearchEntry *entry, gpointer data)
+{
+    lc_app_find_show(data, FALSE);
+}
+
+static GtkWidget *build_find_bar(LcApp *app)
+{
+    GtkWidget *revealer = gtk_revealer_new();
+    gtk_revealer_set_transition_type(GTK_REVEALER(revealer),
+                                     GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN);
+    gtk_revealer_set_transition_duration(GTK_REVEALER(revealer), 120);
+    gtk_revealer_set_reveal_child(GTK_REVEALER(revealer), FALSE);
+
+    GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    lc_gtk_add_css_class(bar, "lc-find-bar");
+
+    GtkWidget *entry = gtk_search_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "Find in file…");
+    gtk_widget_set_hexpand(entry, TRUE);
+    gtk_entry_set_width_chars(GTK_ENTRY(entry), 26);
+    app->find_entry = entry;
+
+    app->find_info = gtk_label_new("");
+    lc_gtk_add_css_class(app->find_info, "lc-find-info");
+    gtk_widget_set_margin_end(app->find_info, 4);
+
+    GtkWidget *prev = lc_button_new_icon("go-up-symbolic", "Previous match (Shift+F3)");
+    GtkWidget *next = lc_button_new_icon("go-down-symbolic", "Next match (F3)");
+    GtkWidget *close = lc_button_new_icon("window-close-symbolic", "Close find (Esc)");
+
+    gtk_box_pack_start(GTK_BOX(bar), entry, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(bar), app->find_info, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(bar), prev, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(bar), next, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(bar), close, FALSE, FALSE, 0);
+    gtk_container_add(GTK_CONTAINER(revealer), bar);
+    app->find_revealer = revealer;
+
+    g_signal_connect(entry, "changed", G_CALLBACK(find_changed), app);
+    g_signal_connect(entry, "activate", G_CALLBACK(find_activate), app);
+    g_signal_connect(entry, "key-press-event", G_CALLBACK(find_key_pressed), app);
+    g_signal_connect(entry, "stop-search", G_CALLBACK(find_stop_search), app);
+    g_signal_connect(prev, "clicked", G_CALLBACK(find_prev_clicked), app);
+    g_signal_connect(next, "clicked", G_CALLBACK(find_next_clicked), app);
+    g_signal_connect(close, "clicked", G_CALLBACK(find_close_clicked), app);
+    return revealer;
+}
+
 GtkWidget *lc_window_build(LcApp *app)
 {
     GtkWidget *win = gtk_application_window_new(app->gtk);
@@ -289,6 +385,7 @@ GtkWidget *lc_window_build(LcApp *app)
 
     GtkWidget *header = build_header(app);
     gtk_window_set_titlebar(GTK_WINDOW(win), header);
+    lc_palette_new(app);
 
     GtkWidget *paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
     app->content_paned = paned;
@@ -312,6 +409,7 @@ GtkWidget *lc_window_build(LcApp *app)
     gtk_stack_add_named(GTK_STACK(stack), notebook, "editors");
     gtk_stack_set_visible_child_name(GTK_STACK(stack), "welcome");
 
+    gtk_box_pack_start(GTK_BOX(main_box), build_find_bar(app), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(main_box), stack, TRUE, TRUE, 0);
     gtk_paned_pack2(GTK_PANED(paned), main_box, TRUE, FALSE);
 

@@ -64,6 +64,7 @@ struct _LcApp {
     GtkWidget *palette_list;
     GtkWidget *palette_scroll;
     gint palette_mode;
+    GPtrArray *palette_files;  /* gchar* relative paths for quick open */
 
     GHashTable *commands;      /* id -> LcCommand* */
     GPtrArray *command_order;  /* LcCommand* */
@@ -119,6 +120,7 @@ void lc_app_panel_show(LcApp *app, GtkWidget *child);
 void lc_app_palette_show(LcApp *app, gint mode);
 void lc_app_quick_open(LcApp *app);
 void lc_app_find_show(LcApp *app, gboolean show);
+void lc_app_find_update(LcApp *app);
 void lc_app_find_next(LcApp *app, gboolean forward);
 
 void lc_app_settings(LcApp *app);
