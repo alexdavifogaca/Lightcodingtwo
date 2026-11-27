@@ -51,7 +51,14 @@ target_link_libraries(lightcode PRIVATE
 install(TARGETS lightcode RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES data/lightcode.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES data/lightcode.appdata.xml
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 install(FILES data/lightcode.svg
         DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(DIRECTORY plugins/
         DESTINATION ${CMAKE_INSTALL_DATADIR}/lightcode/plugins)
+
+enable_testing()
+add_test(NAME version COMMAND lightcode --version)
+set_tests_properties(version PROPERTIES
+    PASS_REGULAR_EXPRESSION "LightCode ${PROJECT_VERSION}")

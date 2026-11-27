@@ -274,6 +274,13 @@ static GtkWidget *build_sidebar(LcApp *app)
     return revealer;
 }
 
+static gboolean on_problems_clicked(GtkWidget *widget, GdkEventButton *event,
+                                    gpointer data)
+{
+    lc_app_show_problems(data);
+    return TRUE;
+}
+
 static GtkWidget *build_statusbar(LcApp *app)
 {
     GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 14);
@@ -304,7 +311,12 @@ static GtkWidget *build_statusbar(LcApp *app)
     gtk_box_pack_end(GTK_BOX(bar), app->status_branch, FALSE, FALSE, 0);
 
     app->status_problems = gtk_label_new("");
-    gtk_box_pack_end(GTK_BOX(bar), app->status_problems, FALSE, FALSE, 0);
+    lc_gtk_add_css_class(app->status_problems, "lc-status-warning");
+    GtkWidget *problems_box = gtk_event_box_new();
+    gtk_container_add(GTK_CONTAINER(problems_box), app->status_problems);
+    g_signal_connect(problems_box, "button-press-event",
+                     G_CALLBACK(on_problems_clicked), app);
+    gtk_box_pack_end(GTK_BOX(bar), problems_box, FALSE, FALSE, 0);
 
     return bar;
 }
@@ -418,6 +430,26 @@ static void on_problem_activated(GtkTreeView *view, GtkTreePath *path,
     g_free(file);
 }
 
+static void problem_severity_data(GtkTreeViewColumn *column,
+                                  GtkCellRenderer *renderer,
+                                  GtkTreeModel *model, GtkTreeIter *iter,
+                                  gpointer data)
+{
+    LcApp *app = data;
+    gchar *severity = NULL;
+    gtk_tree_model_get(model, iter, LC_PROB_SEVERITY, &severity, -1);
+    const gchar *color = NULL;
+    if (g_strcmp0(severity, "Error") == 0)
+        color = app->theme ? app->theme->error : "#f7768e";
+    else if (g_strcmp0(severity, "Warning") == 0)
+        color = app->theme ? app->theme->warning : "#e0af68";
+    else if (g_strcmp0(severity, "Info") == 0)
+        color = app->theme ? app->theme->info : "#7dcfff";
+    g_object_set(renderer, "text", severity ? severity : "",
+                 "foreground", color, NULL);
+    g_free(severity);
+}
+
 static GtkWidget *build_panel(LcApp *app)
 {
     GtkWidget *revealer = gtk_revealer_new();
@@ -445,8 +477,15 @@ static GtkWidget *build_panel(LcApp *app)
     const gchar *titles[] = { "Severity", "Message", "File", "Line" };
     for (gint i = 0; i < 4; i++) {
         GtkCellRenderer *renderer = gtk_cell_renderer_text_new();
-        GtkTreeViewColumn *column = gtk_tree_view_column_new_with_attributes(
-            titles[i], renderer, "text", i, NULL);
+        GtkTreeViewColumn *column;
+        if (i == LC_PROB_SEVERITY) {
+            column = gtk_tree_view_column_new_with_attributes(titles[i], renderer, NULL);
+            gtk_tree_view_column_set_cell_data_func(column, renderer,
+                                                    problem_severity_data, app, NULL);
+        } else {
+            column = gtk_tree_view_column_new_with_attributes(titles[i], renderer,
+                                                              "text", i, NULL);
+        }
         gtk_tree_view_column_set_expand(column, i == 1);
         gtk_tree_view_append_column(GTK_TREE_VIEW(pview), column);
     }

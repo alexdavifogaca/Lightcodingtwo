@@ -1,6 +1,7 @@
 #include "app.h"
 
 #include <gtk/gtk.h>
+#include <string.h>
 
 static LcApp *ensure_app(GtkApplication *gtk, gboolean restore)
 {
@@ -40,6 +41,21 @@ static void on_open(GtkApplication *gtk, GFile **files, gint n_files,
 
 int main(int argc, char **argv)
 {
+    if (argc == 2 && (g_strcmp0(argv[1], "--version") == 0 ||
+                      g_strcmp0(argv[1], "-v") == 0)) {
+        g_print("LightCode %s\n", LC_VERSION);
+        return 0;
+    }
+    if (argc == 2 && (g_strcmp0(argv[1], "--help") == 0 ||
+                      g_strcmp0(argv[1], "-h") == 0)) {
+        g_print("Usage: lightcode [FILE…]\n\n"
+                "A lightweight, hackable development environment.\n"
+                "Config:  ~/.config/lightcode/config.json\n"
+                "Themes:  ~/.config/lightcode/themes/*.json\n"
+                "Plugins: ~/.local/share/lightcode/plugins/\n");
+        return 0;
+    }
+
     g_set_application_name("LightCode");
     g_set_prgname("lightcode");
     gtk_window_set_default_icon_name("lightcode");
