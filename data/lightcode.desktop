@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=LightCode
+GenericName=Code Editor
+Comment=A lightweight, hackable development environment
+Exec=lightcode %F
+Icon=lightcode
+Terminal=false
+Categories=Development;IDE;TextEditor;
+Keywords=code;editor;ide;development;lua;lsp;
+StartupNotify=true
+StartupWMClass=lightcode

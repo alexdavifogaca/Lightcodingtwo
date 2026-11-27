@@ -1,0 +1,16 @@
+# Build artifacts
+build/
+*.o
+*.so
+*.a
+compile_commands.json
+.cache/
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# Local runtime data
+*.log
