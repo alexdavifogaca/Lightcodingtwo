@@ -178,6 +178,118 @@ LcEditor *lc_app_find_editor(LcApp *app, const gchar *path)
     return found;
 }
 
+void lc_app_reload_themes(LcApp *app)
+{
+    if (!app)
+        return;
+    gchar *id = app->theme ? g_strdup(app->theme->id) : NULL;
+    g_ptr_array_free(app->themes, TRUE);
+    app->themes = lc_theme_load_all();
+    app->theme = id ? lc_theme_find(app->themes, id) : NULL;
+    if (!app->theme && app->themes->len)
+        app->theme = g_ptr_array_index(app->themes, 0);
+    g_free(id);
+    lc_app_apply_theme(app);
+    if (app->notebook) {
+        gint n = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook));
+        for (gint i = 0; i < n; i++) {
+            GtkWidget *child = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app->notebook), i);
+            LcEditor *ed = g_object_get_data(G_OBJECT(child), "lc-editor");
+            if (ed)
+                lc_editor_apply_theme(ed);
+        }
+    }
+    lc_app_status(app, "Themes reloaded (%u available)", app->themes->len);
+}
+
+static gchar *theme_slug(const gchar *name)
+{
+    GString *s = g_string_new(NULL);
+    for (const gchar *p = name; p && *p; p++) {
+        if (g_ascii_isalnum(*p))
+            g_string_append_c(s, g_ascii_tolower(*p));
+        else if (s->len > 0 && s->str[s->len - 1] != '-')
+            g_string_append_c(s, '-');
+    }
+    if (s->len > 0 && s->str[s->len - 1] == '-')
+        g_string_truncate(s, s->len - 1);
+    if (s->len == 0)
+        g_string_append(s, "theme");
+    return g_string_free(s, FALSE);
+}
+
+void lc_app_save_theme(LcApp *app)
+{
+    if (!app || !app->window || !app->theme)
+        return;
+    GtkWidget *dlg = gtk_dialog_new_with_buttons("Save Current Theme",
+        GTK_WINDOW(app->window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+        "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
+    GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dlg));
+    gtk_container_set_border_width(GTK_CONTAINER(content), 14);
+    GtkWidget *label = gtk_label_new("Theme name:");
+    gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
+    gtk_box_pack_start(GTK_BOX(content), label, FALSE, FALSE, 0);
+    GtkWidget *entry = gtk_entry_new();
+    gtk_entry_set_text(GTK_ENTRY(entry), app->theme->name);
+    gtk_entry_set_width_chars(GTK_ENTRY(entry), 32);
+    gtk_box_pack_start(GTK_BOX(content), entry, FALSE, FALSE, 6);
+    GtkWidget *hint = gtk_label_new(
+        "Saved as JSON in ~/.config/lightcode/themes/\n"
+        "Share the file with your community.");
+    gtk_label_set_xalign(GTK_LABEL(hint), 0.0f);
+    lc_gtk_add_css_class(hint, "lc-empty");
+    gtk_box_pack_start(GTK_BOX(content), hint, FALSE, FALSE, 8);
+    gtk_widget_show_all(content);
+    if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_ACCEPT) {
+        const gchar *name = gtk_entry_get_text(GTK_ENTRY(entry));
+        if (!name || !*name) {
+            lc_app_status(app, "Theme needs a name");
+        } else {
+            gchar *id = theme_slug(name);
+            gchar *dir = lc_config_themes_dir();
+            g_mkdir_with_parents(dir, 0700);
+            gchar *path = g_build_filename(dir, id, ".json", NULL);
+            LcTheme copy = *app->theme;
+            copy.id = id;
+            copy.name = (gchar *)name;
+            GError *err = NULL;
+            if (lc_theme_write_file(&copy, path, &err)) {
+                lc_app_reload_themes(app);
+                lc_app_set_theme(app, id);
+                status_timed(app, "Theme saved: %s", name);
+            } else {
+                lc_app_status(app, "Could not save theme: %s",
+                              err ? err->message : "unknown error");
+                g_clear_error(&err);
+            }
+            g_free(path);
+            g_free(dir);
+            g_free(id);
+        }
+    }
+    gtk_widget_destroy(dlg);
+}
+
+void lc_app_open_themes_folder(LcApp *app)
+{
+    if (!app || !app->window)
+        return;
+    gchar *dir = lc_config_themes_dir();
+    g_mkdir_with_parents(dir, 0700);
+    GError *err = NULL;
+    gchar *uri = g_filename_to_uri(dir, NULL, &err);
+    if (uri) {
+        if (!gtk_show_uri_on_window(GTK_WINDOW(app->window), uri, GDK_CURRENT_TIME, &err)) {
+            lc_app_status(app, "Could not open themes folder: %s",
+                          err ? err->message : "unknown error");
+            g_clear_error(&err);
+        }
+    }
+    g_free(uri);
+    g_free(dir);
+}
+
 static gint page_for_editor(LcApp *app, LcEditor *ed)
 {
     if (!app || !ed || !app->notebook)
@@ -845,6 +957,26 @@ static void toggle_panel_activated(LcApp *app, gpointer data)
     lc_app_toggle_panel(app);
 }
 
+static void theme_activated(LcApp *app, gpointer data)
+{
+    lc_app_palette_show(app, 2);
+}
+
+static void reload_themes_activated(LcApp *app, gpointer data)
+{
+    lc_app_reload_themes(app);
+}
+
+static void save_theme_activated(LcApp *app, gpointer data)
+{
+    lc_app_save_theme(app);
+}
+
+static void open_themes_folder_activated(LcApp *app, gpointer data)
+{
+    lc_app_open_themes_folder(app);
+}
+
 static void new_file_activated(LcApp *app, gpointer data)
 {
     lc_app_new_file(app);
@@ -955,6 +1087,14 @@ static void register_commands(LcApp *app)
                        terminal_activated, NULL);
     lc_app_add_command(app, "toggle_panel", "Toggle Panel", "<Ctrl>j",
                        toggle_panel_activated, NULL);
+    lc_app_add_command(app, "theme", "Switch Theme…", "<Ctrl><Shift>t",
+                       theme_activated, NULL);
+    lc_app_add_command(app, "reload_themes", "Reload Themes", NULL,
+                       reload_themes_activated, NULL);
+    lc_app_add_command(app, "save_theme", "Save Current Theme…", NULL,
+                       save_theme_activated, NULL);
+    lc_app_add_command(app, "open_themes_folder", "Open Themes Folder", NULL,
+                       open_themes_folder_activated, NULL);
     lc_app_add_command(app, "about", "About LightCode", NULL, about_activated, NULL);
     lc_app_add_command(app, "quit", "Quit LightCode", "<Ctrl>q", quit_activated, NULL);
 }

@@ -218,6 +218,60 @@ LcTheme *lc_theme_load_file(const gchar *path, LcTheme *fallback)
     return t;
 }
 
+gboolean lc_theme_write_file(const LcTheme *t, const gchar *path, GError **error)
+{
+    if (!t || !path)
+        return FALSE;
+    JsonBuilder *b = json_builder_new();
+    json_builder_begin_object(b);
+#define THEME_MEMBER(key, field) do { \
+        json_builder_set_member_name(b, key); \
+        json_builder_add_string_value(b, t->field ? t->field : ""); \
+    } while (0)
+    THEME_MEMBER("id", id);
+    THEME_MEMBER("name", name);
+    json_builder_set_member_name(b, "dark");
+    json_builder_add_boolean_value(b, t->dark);
+    THEME_MEMBER("bg", bg);
+    THEME_MEMBER("fg", fg);
+    THEME_MEMBER("muted", muted);
+    THEME_MEMBER("panel", panel);
+    THEME_MEMBER("border", border);
+    THEME_MEMBER("accent", accent);
+    THEME_MEMBER("accent2", accent2);
+    THEME_MEMBER("selection", selection);
+    THEME_MEMBER("cursor", cursor);
+    THEME_MEMBER("line", line);
+    THEME_MEMBER("gutter", gutter);
+    THEME_MEMBER("gutter_fg", gutter_fg);
+    THEME_MEMBER("comment", comment);
+    THEME_MEMBER("keyword", keyword);
+    THEME_MEMBER("string", string);
+    THEME_MEMBER("number", number);
+    THEME_MEMBER("function", function);
+    THEME_MEMBER("type", type);
+    THEME_MEMBER("constant", constant);
+    THEME_MEMBER("variable", variable);
+    THEME_MEMBER("operator", operator);
+    THEME_MEMBER("tag", tag);
+    THEME_MEMBER("error", error);
+    THEME_MEMBER("warning", warning);
+    THEME_MEMBER("success", success);
+    THEME_MEMBER("info", info);
+#undef THEME_MEMBER
+    json_builder_end_object(b);
+
+    JsonNode *root = json_builder_get_root(b);
+    JsonGenerator *gen = json_generator_new();
+    json_generator_set_pretty(gen, TRUE);
+    json_generator_set_root(gen, root);
+    gboolean ok = json_generator_to_file(gen, path, error);
+    g_object_unref(gen);
+    json_node_free(root);
+    g_object_unref(b);
+    return ok;
+}
+
 GPtrArray *lc_theme_load_all(void)
 {
     GPtrArray *arr = g_ptr_array_new_with_free_func((GDestroyNotify)lc_theme_free);

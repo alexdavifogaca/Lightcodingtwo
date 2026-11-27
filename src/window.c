@@ -91,6 +91,9 @@ static GtkWidget *build_menu(LcApp *app)
     gtk_widget_set_margin_bottom(sep, 4);
     gtk_container_add(GTK_CONTAINER(box), sep);
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Toggle Sidebar", "Ctrl+B", "toggle_sidebar"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Switch Theme…", "Ctrl+Shift+T", "theme"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Save Current Theme…", NULL, "save_theme"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Open Themes Folder", NULL, "open_themes_folder"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Settings…", "Ctrl+,", "settings"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "About LightCode", NULL, "about"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Quit", "Ctrl+Q", "quit"));

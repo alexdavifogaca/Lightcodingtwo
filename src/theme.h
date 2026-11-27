@@ -18,6 +18,7 @@ struct _LcTheme {
 GPtrArray *lc_theme_load_all(void);
 LcTheme *lc_theme_find(GPtrArray *themes, const gchar *id);
 LcTheme *lc_theme_load_file(const gchar *path, LcTheme *fallback);
+gboolean lc_theme_write_file(const LcTheme *theme, const gchar *path, GError **error);
 void lc_theme_free(LcTheme *theme);
 gchar *lc_theme_css(LcTheme *theme);
 

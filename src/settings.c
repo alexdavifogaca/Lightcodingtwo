@@ -172,8 +172,9 @@ static GtkWidget *build_appearance_page(SettingsCtx *ctx)
     gtk_grid_attach(GTK_GRID(grid), ctx->theme_combo, 1, row++, 1, 1);
 
     GtkWidget *hint = gtk_label_new(
-        "Drop JSON theme files in ~/.config/lightcode/themes/\n"
-        "and they will appear here after restarting LightCode.");
+        "Drop JSON theme files in ~/.config/lightcode/themes/ and use\n"
+        "“Reload Themes” from the command palette (Ctrl+Shift+P) to refresh.\n"
+        "Save the current theme as JSON with the Save Current Theme command.");
     gtk_label_set_xalign(GTK_LABEL(hint), 0.0f);
     gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
     lc_gtk_add_css_class(hint, "lc-empty");

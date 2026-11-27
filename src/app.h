@@ -92,6 +92,9 @@ void lc_app_save_state(LcApp *app);
 
 void lc_app_apply_theme(LcApp *app);
 void lc_app_set_theme(LcApp *app, const gchar *id);
+void lc_app_reload_themes(LcApp *app);
+void lc_app_save_theme(LcApp *app);
+void lc_app_open_themes_folder(LcApp *app);
 
 void lc_app_add_command(LcApp *app, const gchar *id, const gchar *title,
                         const gchar *accel, LcCommandFn fn, gpointer data);

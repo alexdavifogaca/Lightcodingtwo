@@ -4,7 +4,7 @@
 
 #include <string.h>
 
-enum { ROW_COMMAND, ROW_FILE };
+enum { ROW_COMMAND, ROW_FILE, ROW_THEME };
 
 static void refill(LcApp *app);
 static void activate_row(LcApp *app, GtkListBoxRow *row);
@@ -62,7 +62,18 @@ static void refill(LcApp *app)
 {
     clear_list(app);
     const gchar *query = gtk_entry_get_text(GTK_ENTRY(app->palette_entry));
-    if (app->palette_mode == 1) {
+    if (app->palette_mode == 2) {
+        for (guint i = 0; i < app->themes->len; i++) {
+            LcTheme *theme = g_ptr_array_index(app->themes, i);
+            if (matches(theme->name, query) || matches(theme->id, query)) {
+                gchar *detail = theme == app->theme
+                    ? g_strdup_printf("Theme · %s · active", theme->id)
+                    : g_strdup_printf("Theme · %s", theme->id);
+                add_row(app, theme->name, detail, ROW_THEME, theme->id);
+                g_free(detail);
+            }
+        }
+    } else if (app->palette_mode == 1) {
         if (!app->palette_files)
             return;
         for (guint i = 0; i < app->palette_files->len; i++) {
@@ -104,6 +115,8 @@ static void activate_row(LcApp *app, GtkListBoxRow *row)
     gtk_popover_popdown(GTK_POPOVER(app->palette_popover));
     if (kind == ROW_FILE)
         lc_app_open_file(app, copy, 0);
+    else if (kind == ROW_THEME)
+        lc_app_set_theme(app, copy);
     else
         lc_app_run_command(app, copy);
     g_free(copy);
@@ -250,6 +263,8 @@ void lc_app_palette_show(LcApp *app, gint mode)
                                 g_strdup(g_ptr_array_index(app->config->recent_files, i)));
         }
         gtk_entry_set_placeholder_text(GTK_ENTRY(app->palette_entry), "Go to file…");
+    } else if (mode == 2) {
+        gtk_entry_set_placeholder_text(GTK_ENTRY(app->palette_entry), "Select a theme…");
     } else {
         gtk_entry_set_placeholder_text(GTK_ENTRY(app->palette_entry), "Type a command…");
     }
