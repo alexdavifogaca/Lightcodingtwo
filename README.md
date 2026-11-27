@@ -24,6 +24,8 @@ The goal is to stay small and fast while still feeling like a complete IDE.
 - Free community plugin manager: plugins are Lua scripts with a small API,
   enabled/disabled from the app
 - JSON configuration written by the app itself; no hand-editing required
+- Quick settings bar: theme, font size, tab width, line numbers, word wrap,
+  autosave, current-line highlight and LSP toggle, all applied live
 
 ## Build
 

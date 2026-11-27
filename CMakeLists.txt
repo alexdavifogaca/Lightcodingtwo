@@ -29,6 +29,7 @@ set(LC_SOURCES
     src/runner.c
     src/plugin.c
     src/lsp.c
+    src/quickbar.c
 )
 
 add_executable(lightcode ${LC_SOURCES})

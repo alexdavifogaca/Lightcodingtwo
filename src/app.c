@@ -3,6 +3,7 @@
 #include "filetree.h"
 #include "lsp.h"
 #include "plugin.h"
+#include "quickbar.h"
 #include "runner.h"
 #include "settings.h"
 #include "terminal.h"
@@ -159,6 +160,7 @@ void lc_app_set_theme(LcApp *app, const gchar *id)
                 lc_editor_apply_theme(ed);
         }
     }
+    lc_quickbar_refresh(app);
     lc_app_status(app, "Theme: %s", t->name);
 }
 
@@ -213,6 +215,7 @@ void lc_app_reload_themes(LcApp *app)
                 lc_editor_apply_theme(ed);
         }
     }
+    lc_quickbar_refresh(app);
     lc_app_status(app, "Themes reloaded (%u available)", app->themes->len);
 }
 

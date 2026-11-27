@@ -1,6 +1,7 @@
 #include "app.h"
 #include "filetree.h"
 #include "palette.h"
+#include "quickbar.h"
 #include "utils.h"
 
 static void command_button_clicked(GtkButton *b, gpointer data)
@@ -536,6 +537,8 @@ GtkWidget *lc_window_build(LcApp *app)
     GtkWidget *header = build_header(app);
     gtk_window_set_titlebar(GTK_WINDOW(win), header);
     lc_palette_new(app);
+    app->quickbar = lc_quickbar_new(app);
+    gtk_box_pack_start(GTK_BOX(root), app->quickbar, FALSE, FALSE, 0);
 
     GtkWidget *paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
     app->content_paned = paned;

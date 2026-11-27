@@ -36,6 +36,7 @@ struct _LcApp {
     GtkCssProvider *css;
 
     GtkWidget *header;
+    GtkWidget *quickbar;
     GtkWidget *title_file;
     GtkWidget *title_folder;
 

@@ -1,6 +1,7 @@
 #include "settings.h"
 #include "app.h"
 #include "editor.h"
+#include "quickbar.h"
 #include "runner.h"
 #include "terminal.h"
 #include "utils.h"
@@ -335,6 +336,7 @@ static void apply_settings(SettingsCtx *ctx)
     if (app->terminal)
         lc_terminal_apply_theme(app->terminal, app);
     lc_runner_apply_theme(app);
+    lc_quickbar_refresh(app);
     lc_app_update_status(app);
     lc_app_status(app, "Settings saved");
 }
