@@ -21,13 +21,10 @@ static GtkWidget *command_icon_button(LcApp *app, const gchar *icon,
     return b;
 }
 
-static void menu_command_clicked(GtkButton *b, gpointer data)
+static void menu_item_activated(GtkMenuItem *item, gpointer data)
 {
     LcApp *app = data;
-    const gchar *cmd = g_object_get_data(G_OBJECT(b), "lc-command");
-    GtkWidget *pop = gtk_widget_get_ancestor(GTK_WIDGET(b), GTK_TYPE_POPOVER);
-    if (pop)
-        gtk_popover_popdown(GTK_POPOVER(pop));
+    const gchar *cmd = g_object_get_data(G_OBJECT(item), "lc-command");
     if (cmd)
         lc_app_run_command(app, cmd);
 }
@@ -35,9 +32,7 @@ static void menu_command_clicked(GtkButton *b, gpointer data)
 static GtkWidget *menu_item(LcApp *app, const gchar *label,
                             const gchar *accel, const gchar *command)
 {
-    GtkWidget *b = gtk_button_new();
-    gtk_button_set_relief(GTK_BUTTON(b), GTK_RELIEF_NONE);
-    lc_gtk_add_css_class(b, "lc-menu-item");
+    GtkWidget *item = gtk_menu_item_new();
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 24);
     GtkWidget *l = gtk_label_new(label);
     gtk_label_set_xalign(GTK_LABEL(l), 0.0f);
@@ -49,68 +44,75 @@ static GtkWidget *menu_item(LcApp *app, const gchar *label,
         lc_gtk_add_css_class(a, "lc-menu-accel");
         gtk_box_pack_end(GTK_BOX(box), a, FALSE, FALSE, 0);
     }
-    gtk_container_add(GTK_CONTAINER(b), box);
-    g_object_set_data_full(G_OBJECT(b), "lc-command", g_strdup(command), g_free);
-    g_signal_connect(b, "clicked", G_CALLBACK(menu_command_clicked), app);
-    return b;
+    gtk_container_add(GTK_CONTAINER(item), box);
+    lc_gtk_add_css_class(item, "lc-menu-item");
+    g_object_set_data_full(G_OBJECT(item), "lc-command", g_strdup(command), g_free);
+    g_signal_connect(item, "activate", G_CALLBACK(menu_item_activated), app);
+    return item;
+}
+
+static GtkWidget *menu_section(GtkMenuShell *parent, const gchar *label)
+{
+    GtkWidget *item = gtk_menu_item_new_with_label(label);
+    GtkWidget *sub = gtk_menu_new();
+    gtk_menu_set_reserve_toggle_size(GTK_MENU(sub), FALSE);
+    gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), sub);
+    gtk_menu_shell_append(parent, item);
+    return sub;
 }
 
 static GtkWidget *build_menu(LcApp *app)
 {
-    GtkWidget *pop = gtk_popover_new(NULL);
-    gtk_popover_set_position(GTK_POPOVER(pop), GTK_POS_BOTTOM);
-    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
-    gtk_container_set_border_width(GTK_CONTAINER(box), 4);
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Novo arquivo", "Ctrl+N", "new_file"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Abrir arquivo…", "Ctrl+O", "open_file"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Abrir pasta…", "Ctrl+Shift+O", "open_folder"));
-    GtkWidget *sep1 = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
-    gtk_widget_set_margin_top(sep1, 4);
-    gtk_widget_set_margin_bottom(sep1, 4);
-    gtk_container_add(GTK_CONTAINER(box), sep1);
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Paleta de comandos…", "Ctrl+Shift+P", "palette"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Abrir arquivo rapidamente…", "Ctrl+P", "quick_open"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Buscar no arquivo…", "Ctrl+F", "find"));
-    GtkWidget *sep2 = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
-    gtk_widget_set_margin_top(sep2, 4);
-    gtk_widget_set_margin_bottom(sep2, 4);
-    gtk_container_add(GTK_CONTAINER(box), sep2);
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Salvar", "Ctrl+S", "save"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Salvar como…", "Ctrl+Shift+S", "save_as"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Fechar aba", "Ctrl+W", "close_tab"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Ir para linha…", "Ctrl+G", "goto_line"));
-    GtkWidget *sep3 = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
-    gtk_widget_set_margin_top(sep3, 4);
-    gtk_widget_set_margin_bottom(sep3, 4);
-    gtk_container_add(GTK_CONTAINER(box), sep3);
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Executar arquivo atual", "F5", "run"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Parar execução", "Shift+F5", "stop_run"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Terminal", "Ctrl+`", "terminal"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Alternar painel", "Ctrl+J", "toggle_panel"));
-    GtkWidget *sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
-    gtk_widget_set_margin_top(sep, 4);
-    gtk_widget_set_margin_bottom(sep, 4);
-    gtk_container_add(GTK_CONTAINER(box), sep);
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Alternar barra lateral", "Ctrl+B", "toggle_sidebar"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Trocar tema…", "Ctrl+Shift+T", "theme"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Salvar tema atual…", NULL, "save_theme"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Abrir pasta de temas", NULL, "open_themes_folder"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Gerenciador de plugins…", "Ctrl+Shift+L", "plugins"));
-    GtkWidget *sep4 = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
-    gtk_widget_set_margin_top(sep4, 4);
-    gtk_widget_set_margin_bottom(sep4, 4);
-    gtk_container_add(GTK_CONTAINER(box), sep4);
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Completar código", "Ctrl+Space", "lsp_completion"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Informações rápidas", "Ctrl+Shift+H", "lsp_hover"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Ir para definição", "F12", "lsp_definition"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Problemas", "Ctrl+Shift+M", "problems"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Reiniciar servidores LSP", NULL, "lsp_restart"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Configurações…", "Ctrl+,", "settings"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Verificar atualizações…", NULL, "update"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Sobre o LightCode", NULL, "about"));
-    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Sair", "Ctrl+Q", "quit"));
-    gtk_container_add(GTK_CONTAINER(pop), box);
-    return pop;
+    /* GtkMenu, e não GtkPopover: no Wayland o GtkPopover é uma subsurface e
+     * fica cortado quando a janela está tiled ou menor que o menu.
+     * Submenus mantêm o menu principal curto o suficiente para telas pequenas. */
+    GtkWidget *menu = gtk_menu_new();
+    GtkMenuShell *top = GTK_MENU_SHELL(menu);
+    gtk_menu_set_reserve_toggle_size(GTK_MENU(menu), FALSE);
+
+    GtkMenuShell *file = GTK_MENU_SHELL(menu_section(top, "Arquivo"));
+    gtk_menu_shell_append(file, menu_item(app, "Novo arquivo", "Ctrl+N", "new_file"));
+    gtk_menu_shell_append(file, menu_item(app, "Abrir arquivo…", "Ctrl+O", "open_file"));
+    gtk_menu_shell_append(file, menu_item(app, "Abrir pasta…", "Ctrl+Shift+O", "open_folder"));
+    gtk_menu_shell_append(file, menu_item(app, "Salvar", "Ctrl+S", "save"));
+    gtk_menu_shell_append(file, menu_item(app, "Salvar como…", "Ctrl+Shift+S", "save_as"));
+    gtk_menu_shell_append(file, menu_item(app, "Fechar aba", "Ctrl+W", "close_tab"));
+
+    GtkMenuShell *edit = GTK_MENU_SHELL(menu_section(top, "Editar"));
+    gtk_menu_shell_append(edit, menu_item(app, "Paleta de comandos…", "Ctrl+Shift+P", "palette"));
+    gtk_menu_shell_append(edit, menu_item(app, "Abrir arquivo rapidamente…", "Ctrl+P", "quick_open"));
+    gtk_menu_shell_append(edit, menu_item(app, "Buscar no arquivo…", "Ctrl+F", "find"));
+    gtk_menu_shell_append(edit, menu_item(app, "Ir para linha…", "Ctrl+G", "goto_line"));
+
+    GtkMenuShell *view = GTK_MENU_SHELL(menu_section(top, "Ver"));
+    gtk_menu_shell_append(view, menu_item(app, "Alternar barra lateral", "Ctrl+B", "toggle_sidebar"));
+    gtk_menu_shell_append(view, menu_item(app, "Trocar tema…", "Ctrl+Shift+T", "theme"));
+    gtk_menu_shell_append(view, menu_item(app, "Salvar tema atual…", NULL, "save_theme"));
+    gtk_menu_shell_append(view, menu_item(app, "Abrir pasta de temas", NULL, "open_themes_folder"));
+    gtk_menu_shell_append(view, menu_item(app, "Problemas", "Ctrl+Shift+M", "problems"));
+
+    GtkMenuShell *run = GTK_MENU_SHELL(menu_section(top, "Executar"));
+    gtk_menu_shell_append(run, menu_item(app, "Executar arquivo atual", "F5", "run"));
+    gtk_menu_shell_append(run, menu_item(app, "Parar execução", "Shift+F5", "stop_run"));
+    gtk_menu_shell_append(run, menu_item(app, "Terminal", "Ctrl+`", "terminal"));
+    gtk_menu_shell_append(run, menu_item(app, "Alternar painel", "Ctrl+J", "toggle_panel"));
+
+    GtkMenuShell *tools = GTK_MENU_SHELL(menu_section(top, "Ferramentas"));
+    gtk_menu_shell_append(tools, menu_item(app, "Gerenciador de plugins…", "Ctrl+Shift+L", "plugins"));
+    gtk_menu_shell_append(tools, menu_item(app, "Completar código", "Ctrl+Space", "lsp_completion"));
+    gtk_menu_shell_append(tools, menu_item(app, "Informações rápidas", "Ctrl+Shift+H", "lsp_hover"));
+    gtk_menu_shell_append(tools, menu_item(app, "Ir para definição", "F12", "lsp_definition"));
+    gtk_menu_shell_append(tools, menu_item(app, "Reiniciar servidores LSP", NULL, "lsp_restart"));
+    gtk_menu_shell_append(tools, menu_item(app, "Configurações…", "Ctrl+,", "settings"));
+
+    GtkMenuShell *help = GTK_MENU_SHELL(menu_section(top, "Ajuda"));
+    gtk_menu_shell_append(help, menu_item(app, "Sobre o LightCode", NULL, "about"));
+
+    gtk_menu_shell_append(top, menu_item(app, "Verificar atualizações…", "Ctrl+Alt+U", "update"));
+    gtk_menu_shell_append(top, menu_item(app, "Sair", "Ctrl+Q", "quit"));
+
+    gtk_widget_show_all(menu);
+    return menu;
 }
 
 static GtkWidget *build_header(LcApp *app)
@@ -170,7 +172,7 @@ static GtkWidget *build_header(LcApp *app)
     lc_gtk_add_css_class(menu_btn, "lc-icon-button");
     gtk_container_add(GTK_CONTAINER(menu_btn),
                       gtk_image_new_from_icon_name("open-menu-symbolic", GTK_ICON_SIZE_BUTTON));
-    gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu_btn), build_menu(app));
+    gtk_menu_button_set_popup(GTK_MENU_BUTTON(menu_btn), build_menu(app));
     gtk_box_pack_end(GTK_BOX(right), menu_btn, FALSE, FALSE, 0);
     gtk_header_bar_pack_end(GTK_HEADER_BAR(hb), right);
 
@@ -243,7 +245,7 @@ static GtkWidget *build_sidebar(LcApp *app)
 {
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     lc_gtk_add_css_class(box, "lc-sidebar");
-    gtk_widget_set_size_request(box, 230, -1);
+    gtk_widget_set_size_request(box, 180, -1);
     app->sidebar_box = box;
 
     GtkWidget *header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
@@ -534,7 +536,7 @@ GtkWidget *lc_window_build(LcApp *app)
     gtk_window_set_title(GTK_WINDOW(win), "LightCode");
     gtk_window_set_default_size(GTK_WINDOW(win), 1180, 760);
     gtk_window_set_icon_name(GTK_WINDOW(win), "lightcode");
-    gtk_widget_set_size_request(win, 760, 480);
+    gtk_widget_set_size_request(win, 400, 320);
 
     GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_container_add(GTK_CONTAINER(win), root);
@@ -543,7 +545,13 @@ GtkWidget *lc_window_build(LcApp *app)
     gtk_window_set_titlebar(GTK_WINDOW(win), header);
     lc_palette_new(app);
     app->quickbar = lc_quickbar_new(app);
-    gtk_box_pack_start(GTK_BOX(root), app->quickbar, FALSE, FALSE, 0);
+    GtkWidget *quick_scroll = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(quick_scroll),
+                                   GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+    gtk_scrolled_window_set_shadow_type(GTK_SCROLLED_WINDOW(quick_scroll),
+                                        GTK_SHADOW_NONE);
+    gtk_container_add(GTK_CONTAINER(quick_scroll), app->quickbar);
+    gtk_box_pack_start(GTK_BOX(root), quick_scroll, FALSE, FALSE, 0);
 
     GtkWidget *paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
     app->content_paned = paned;

@@ -120,6 +120,7 @@ O modo atual aparece na barra de status (`NORMAL`, `INSERIR` ou `EDITAR`).
 | ``Ctrl+` `` | terminal |
 | `Ctrl+Space` / `Ctrl+Shift+H` / `F12` | completar / informações / definição |
 | `Ctrl+Shift+M` | painel de problemas |
+| `Ctrl+Alt+U` | verificar atualizações |
 
 ## Configuração
 

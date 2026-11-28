@@ -1313,7 +1313,7 @@ static void register_commands(LcApp *app)
     lc_app_add_command(app, "problems", "Problemas", "<Ctrl><Shift>m",
                        problems_activated, NULL);
     lc_app_add_command(app, "about", "Sobre o LightCode", NULL, about_activated, NULL);
-    lc_app_add_command(app, "update", "Verificar atualizações…", NULL,
+    lc_app_add_command(app, "update", "Verificar atualizações…", "<Ctrl><Alt>u",
                        update_activated, NULL);
     lc_app_add_command(app, "quit", "Sair do LightCode", "<Ctrl>q", quit_activated, NULL);
 }
