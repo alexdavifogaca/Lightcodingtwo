@@ -4,9 +4,26 @@
 #include "utils.h"
 
 #include <string.h>
+#include <unistd.h>
+
+static void runner_child_setup(gpointer data)
+{
+    (void)data;
+    setpgid(0, 0);
+}
+
+static void stop_runner_process(LcApp *app)
+{
+    if (!app || !app->runner_proc)
+        return;
+    lc_kill_process_group(app->runner_proc);
+    g_subprocess_force_exit(app->runner_proc);
+    app->runner_proc = NULL;
+}
 
 typedef struct {
     LcApp *app;
+    GObject *hold;   /* mantém o GtkApplication vivo até o job terminar */
     GSubprocess *proc;
     GInputStream *stream;
     guint generation;
@@ -15,7 +32,7 @@ typedef struct {
 
 static void append_text(LcApp *app, const gchar *text, gssize len)
 {
-    if (!app || !app->runner_buffer || !app->runner_view || !text)
+    if (!app || app->closing || !app->runner_buffer || !app->runner_view || !text)
         return;
     if (len < 0)
         len = (gssize)strlen(text);
@@ -91,6 +108,7 @@ static void job_free(RunnerJob *job)
     if (job->stream)
         g_object_unref(job->stream);
     g_object_unref(job->proc);
+    g_clear_object(&job->hold);
     g_free(job);
 }
 
@@ -228,16 +246,14 @@ void lc_runner_run(LcApp *app)
     g_free(cmd);
     cmd = tmp;
 
-    if (app->runner_proc) {
-        g_subprocess_force_exit(app->runner_proc);
-        app->runner_proc = NULL;
-    }
+    stop_runner_process(app);
     app->runner_generation++;
     guint generation = app->runner_generation;
 
     GSubprocessLauncher *launcher = g_subprocess_launcher_new(
         G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_MERGE);
     g_subprocess_launcher_set_cwd(launcher, dir);
+    g_subprocess_launcher_set_child_setup(launcher, runner_child_setup, NULL, NULL);
     GError *err = NULL;
     GSubprocess *proc = g_subprocess_launcher_spawn(launcher, &err,
                                                     "/bin/sh", "-c", cmd, NULL);
@@ -262,6 +278,8 @@ void lc_runner_run(LcApp *app)
     app->runner_proc = proc;
     RunnerJob *job = g_new0(RunnerJob, 1);
     job->app = app;
+    if (app->gtk)
+        job->hold = G_OBJECT(g_object_ref(app->gtk));
     job->proc = proc;
     job->stream = g_subprocess_get_stdout_pipe(proc);
     if (job->stream)
@@ -292,8 +310,7 @@ void lc_runner_stop(LcApp *app)
             lc_app_status(app, "Nada está em execução");
         return;
     }
-    g_subprocess_force_exit(app->runner_proc);
-    app->runner_proc = NULL;
+    stop_runner_process(app);
     app->runner_generation++;
     append_text(app, "\n[Stopped]\n", -1);
     lc_app_status(app, "Execução parada");

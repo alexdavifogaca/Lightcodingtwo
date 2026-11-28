@@ -9,7 +9,7 @@ O objetivo é ser pequeno e rápido e, ao mesmo tempo, parecer uma IDE completa.
 ## Instalação rápida no Arch
 
 ```bash
-git clone <URL_DO_REPO> lightcode
+git clone https://github.com/alexdavifogaca/Lightcodingtwo.git lightcode
 cd lightcode
 ./instalar.sh
 ```

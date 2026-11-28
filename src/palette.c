@@ -50,11 +50,20 @@ static gboolean matches(const gchar *haystack, const gchar *needle)
         return TRUE;
     if (!haystack)
         return FALSE;
-    gchar *h = g_ascii_strdown(haystack, -1);
-    gchar *n = g_ascii_strdown(needle, -1);
-    gboolean ok = strstr(h, n) != NULL;
-    g_free(h);
-    g_free(n);
+    gchar *hc = g_utf8_casefold(haystack, -1);
+    gchar *nc = g_utf8_casefold(needle, -1);
+    gboolean ok;
+    if (!hc || !nc) {
+        ok = FALSE;
+    } else {
+        gchar *h = g_utf8_normalize(hc, -1, G_NORMALIZE_ALL);
+        gchar *n = g_utf8_normalize(nc, -1, G_NORMALIZE_ALL);
+        ok = h && n && strstr(h, n) != NULL;
+        g_free(h);
+        g_free(n);
+    }
+    g_free(hc);
+    g_free(nc);
     return ok;
 }
 

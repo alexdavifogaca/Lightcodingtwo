@@ -81,7 +81,9 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/lightcode-update.XXXXXX")" || {
     exit 2
 }
 cleanup() { rm -rf "$TMP"; }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 
 echo "LightCode · atualizador"
 echo "Repositório: $URL"
@@ -145,9 +147,15 @@ while IFS= read -r f; do
             echo "ERRO: falha ao criar diretório para $f"
             exit 4
         }
-        rm -f -- "$oldf"
-        if ! cp -a -- "$newf" "$oldf"; then
+        tmpf="$oldf.lc-update.$$"
+        if ! cp -a -- "$newf" "$tmpf"; then
             echo "ERRO: falha ao copiar $f"
+            rm -f -- "$tmpf"
+            exit 4
+        fi
+        if ! mv -f -- "$tmpf" "$oldf"; then
+            echo "ERRO: falha ao substituir $f"
+            rm -f -- "$tmpf"
             exit 4
         fi
         echo "  + $f ($tag)"

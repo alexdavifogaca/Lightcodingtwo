@@ -684,8 +684,14 @@ static LcLspClient *lsp_client_for(LcLspManager *mgr, LcEditor *ed)
     if (!language || !command || !*command)
         return NULL;
     LcLspClient *client = g_hash_table_lookup(mgr->clients, language);
-    if (client)
+    if (client) {
+        if (client->dead) {
+            if (!g_hash_table_contains(mgr->failed, language))
+                g_hash_table_add(mgr->failed, g_strdup(language));
+            return NULL;
+        }
         return client;
+    }
     if (g_hash_table_contains(mgr->failed, language))
         return NULL;
     gint argc = 0;

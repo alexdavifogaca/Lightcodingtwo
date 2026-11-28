@@ -12,7 +12,7 @@
     rápidas e ir para definição.</p>
   </description>
   <launchable type="desktop-id">lightcode.desktop</launchable>
-  <url type="homepage">https://github.com/lightcode</url>
+  <url type="homepage">https://github.com/alexdavifogaca/Lightcodingtwo</url>
   <provides>
     <binary>lightcode</binary>
   </provides>

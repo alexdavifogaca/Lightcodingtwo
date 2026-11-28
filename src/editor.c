@@ -218,8 +218,11 @@ static void update_current_line(LcEditor *ed)
     GtkTextIter a, z;
     gtk_text_buffer_get_bounds(ed->buffer, &a, &z);
     gtk_text_buffer_remove_tag_by_name(ed->buffer, "lc-line", &a, &z);
-    if (!ed->app->config->highlight_current_line)
+    if (!ed->app->config->highlight_current_line) {
+        gtk_text_buffer_set_modified(ed->buffer, ed->modified);
+        ed->highlighting = was;
         return;
+    }
     GtkTextIter it;
     gtk_text_buffer_get_iter_at_mark(ed->buffer, &it,
                                      gtk_text_buffer_get_insert(ed->buffer));
@@ -243,8 +246,7 @@ static void on_buffer_changed(GtkTextBuffer *buffer, gpointer data)
     ed->modified = TRUE;
     ed->lsp_version++;
     gtk_text_buffer_set_modified(buffer, TRUE);
-    lc_app_update_tab(ed->app, ed);
-    lc_app_update_status(ed->app);
+    lc_app_on_editor_changed(ed->app, ed);
     schedule_highlight(ed);
     schedule_autosave(ed);
     update_gutter_width(ed);
@@ -366,6 +368,10 @@ static void indent_selection(LcEditor *ed, gboolean add)
     }
     gint start = gtk_text_iter_get_line(&a);
     gint end = gtk_text_iter_get_line(&z);
+    if (gtk_text_buffer_get_has_selection(ed->buffer) &&
+        gtk_text_iter_get_line_offset(&z) == 0 &&
+        gtk_text_iter_compare(&z, &a) > 0 && end > start)
+        end--;
     guint tw = ed->app->config->tab_width;
     gtk_text_buffer_begin_user_action(ed->buffer);
     for (gint line = end; line >= start; line--) {
@@ -499,7 +505,9 @@ static void vim_move_vertical(LcEditor *ed, gint delta)
     gtk_text_iter_forward_to_line_end(&end);
     offset = gtk_text_iter_get_line_offset(&end);
     gtk_text_iter_set_line_offset(&it, MIN(ed->vim_desired_col, offset));
+    gint desired = ed->vim_desired_col;
     vim_go(ed, &it);
+    ed->vim_desired_col = desired;
 }
 
 static void vim_line_bounds(LcEditor *ed, GtkTextIter *start, GtkTextIter *end,
@@ -555,8 +563,10 @@ static void vim_paste_line(LcEditor *ed, gboolean before)
     if (!before)
         gtk_text_iter_forward_line(&pos);
     gchar *text = g_strdup_printf("%s\n", ed->vim_yank);
+    gint offset = gtk_text_iter_get_offset(&pos);
     gtk_text_buffer_insert(ed->buffer, &pos, text, -1);
     g_free(text);
+    gtk_text_buffer_get_iter_at_offset(ed->buffer, &pos, offset);
     vim_go(ed, &pos);
 }
 
@@ -620,6 +630,7 @@ static void vim_move_word(LcEditor *ed, gboolean forward)
     vim_iter(ed, &it);
     gunichar c;
     if (forward) {
+        gint before = gtk_text_iter_get_offset(&it);
         while ((c = gtk_text_iter_get_char(&it)) &&
                (g_ascii_isalnum((gchar)c) || c == '_'))
             gtk_text_iter_forward_char(&it);
@@ -627,18 +638,26 @@ static void vim_move_word(LcEditor *ed, gboolean forward)
             gtk_text_iter_forward_char(&it);
         if (c == '\n')
             gtk_text_iter_forward_char(&it);
+        if (gtk_text_iter_get_offset(&it) == before && !gtk_text_iter_is_end(&it))
+            gtk_text_iter_forward_char(&it);
     } else {
-        while (gtk_text_iter_backward_char(&it)) {
-            c = gtk_text_iter_get_char(&it);
-            if (c == ' ' || c == '\t' || c == '\n')
+        GtkTextIter start = it;
+        while (gtk_text_iter_backward_char(&start)) {
+            c = gtk_text_iter_get_char(&start);
+            if (c != ' ' && c != '\t' && c != '\n') {
+                gtk_text_iter_forward_char(&start);
                 break;
+            }
         }
-        while (gtk_text_iter_backward_char(&it)) {
-            c = gtk_text_iter_get_char(&it);
-            if (c != ' ' && c != '\t' && c != '\n')
+        GtkTextIter word = start;
+        while (gtk_text_iter_backward_char(&word)) {
+            c = gtk_text_iter_get_char(&word);
+            if (c == ' ' || c == '\t' || c == '\n') {
+                gtk_text_iter_forward_char(&word);
                 break;
+            }
         }
-        gtk_text_iter_forward_char(&it);
+        it = word;
     }
     vim_go(ed, &it);
 }
@@ -696,8 +715,15 @@ static gboolean vim_normal_key(LcEditor *ed, GdkEventKey *event)
         case GDK_KEY_l: {
             GtkTextIter a, z;
             vim_iter(ed, &a); z = a;
-            if (key == GDK_KEY_h) gtk_text_iter_backward_char(&z);
-            else gtk_text_iter_forward_char(&z);
+            if (key == GDK_KEY_h) {
+                if (gtk_text_iter_starts_line(&a))
+                    return TRUE;
+                gtk_text_iter_backward_char(&z);
+            } else {
+                if (gtk_text_iter_ends_line(&a))
+                    return TRUE;
+                gtk_text_iter_forward_char(&z);
+            }
             GtkTextIter first = a, second = z;
             if (gtk_text_iter_compare(&first, &second) > 0) {
                 first = z; second = a;
@@ -755,7 +781,10 @@ static gboolean vim_normal_key(LcEditor *ed, GdkEventKey *event)
     case GDK_KEY_O: vim_open_line(ed, FALSE); return TRUE;
     case GDK_KEY_x: {
         GtkTextIter a, z;
-        vim_iter(ed, &a); z = a;
+        vim_iter(ed, &a);
+        if (gtk_text_iter_ends_line(&a))
+            return TRUE;
+        z = a;
         gtk_text_iter_forward_char(&z);
         vim_delete_range(ed, &a, &z); return TRUE;
     }
@@ -1025,6 +1054,18 @@ void lc_editor_refresh_highlight(LcEditor *ed)
     gutter_queue_draw(ed);
 }
 
+static gsize editor_text_bytes(GtkTextBuffer *buffer)
+{
+    GtkTextIter it;
+    gchar utf8[8];
+    gsize len = 0;
+    gtk_text_buffer_get_start_iter(buffer, &it);
+    do {
+        len += (gsize)g_unichar_to_utf8(gtk_text_iter_get_char(&it), utf8);
+    } while (gtk_text_iter_forward_char(&it));
+    return len;
+}
+
 gboolean lc_editor_save(LcEditor *ed, const gchar *path, GError **error)
 {
     if (!ed) {
@@ -1037,7 +1078,8 @@ gboolean lc_editor_save(LcEditor *ed, const gchar *path, GError **error)
         return FALSE;
     }
     gchar *text = lc_editor_get_text(ed);
-    gboolean ok = lc_file_write_atomic(target, text, -1, error);
+    gsize len = editor_text_bytes(ed->buffer);
+    gboolean ok = lc_file_write_atomic(target, text, (gssize)len, error);
     g_free(text);
     if (!ok) {
         g_free(target);
@@ -1158,6 +1200,10 @@ void lc_editor_toggle_comment(LcEditor *ed)
     }
     gint start = gtk_text_iter_get_line(&a);
     gint end = gtk_text_iter_get_line(&z);
+    if (gtk_text_buffer_get_has_selection(ed->buffer) &&
+        gtk_text_iter_get_line_offset(&z) == 0 &&
+        gtk_text_iter_compare(&z, &a) > 0 && end > start)
+        end--;
     gsize plen = strlen(prefix);
 
     gboolean all_commented = TRUE;
@@ -1247,12 +1293,13 @@ gint lc_editor_find(LcEditor *ed, const gchar *needle, gboolean forward, gboolea
 
     gint count = 0;
     GtkTextIter it = a;
-    while (count < 2000) {
+    while (TRUE) {
         GtkTextIter ms, me;
         if (!gtk_text_iter_forward_search(&it, needle,
                                             GTK_TEXT_SEARCH_CASE_INSENSITIVE, &ms, &me, NULL))
             break;
-        gtk_text_buffer_apply_tag_by_name(ed->buffer, "lc-search", &ms, &me);
+        if (count < 2000)
+            gtk_text_buffer_apply_tag_by_name(ed->buffer, "lc-search", &ms, &me);
         it = me;
         count++;
     }

@@ -516,6 +516,7 @@ static void on_folder_clicked(GtkButton *button, gpointer data)
     }
     g_free(uri);
     g_free(dir);
+    g_clear_error(&err);
 }
 
 static gchar *plugin_slug(const gchar *name)

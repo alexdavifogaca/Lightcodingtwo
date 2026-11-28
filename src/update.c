@@ -4,7 +4,19 @@
 #include "utils.h"
 
 #include <string.h>
+#include <unistd.h>
 #include <sys/wait.h>
+
+static void update_child_setup(gpointer data)
+{
+    (void)data;
+    setpgid(0, 0);
+}
+
+typedef struct {
+    LcApp *app;
+    GObject *hold;   /* mantém o GtkApplication (e seus dados) vivos */
+} BgCheckJob;
 
 #ifndef LC_SOURCE_DIR
 #define LC_SOURCE_DIR "."
@@ -165,6 +177,7 @@ static GSubprocess *spawn_update(LcApp *app, gboolean check, gboolean build,
 
     GSubprocessLauncher *launcher = g_subprocess_launcher_new(flags);
     g_subprocess_launcher_set_cwd(launcher, cmd.src);
+    g_subprocess_launcher_set_child_setup(launcher, update_child_setup, NULL, NULL);
     /* No diálogo não há terminal para digitar credenciais. */
     if (flags & G_SUBPROCESS_FLAGS_STDOUT_PIPE) {
         g_subprocess_launcher_setenv(launcher, "GIT_TERMINAL_PROMPT", "0", TRUE);
@@ -415,6 +428,7 @@ static void cancel_job(LcUpdate *u)
     if (!u || !u->running || !u->proc)
         return;
     u->canceled = TRUE;
+    lc_kill_process_group(u->proc);
     g_subprocess_force_exit(u->proc);
     log_line(u, "\n[Cancelado]");
     set_summary(u, "Cancelando…");
@@ -455,8 +469,10 @@ static void on_dialog_destroy(GtkWidget *widget, gpointer data)
     if (u->app)
         u->app->update = NULL;
     if (u->running) {
-        if (u->proc)
+        if (u->proc) {
+            lc_kill_process_group(u->proc);
             g_subprocess_force_exit(u->proc);
+        }
         u->detached = TRUE;
         return;
     }
@@ -653,16 +669,18 @@ void lc_update_show(LcApp *app)
 
 static void on_bg_check(GObject *source, GAsyncResult *result, gpointer data)
 {
-    LcApp *app = data;
+    BgCheckJob *job = data;
     GError *err = NULL;
     gchar *out = NULL;
     g_subprocess_communicate_utf8_finish(G_SUBPROCESS(source), result,
                                          &out, NULL, &err);
-    if (out && strstr(out, "STATUS: updates-available"))
-        lc_app_status(app, "Atualização disponível — menu → Verificar atualizações…");
+    if (out && strstr(out, "STATUS: updates-available") && !job->app->closing)
+        lc_app_status(job->app, "Atualização disponível — menu → Verificar atualizações…");
     g_free(out);
     g_clear_error(&err);
     g_object_unref(source);
+    g_clear_object(&job->hold);
+    g_free(job);
 }
 
 void lc_update_check_background(LcApp *app)
@@ -676,7 +694,11 @@ void lc_update_check_background(LcApp *app)
         g_clear_error(&err);
         return;
     }
-    g_subprocess_communicate_utf8_async(proc, NULL, NULL, on_bg_check, app);
+    BgCheckJob *job = g_new0(BgCheckJob, 1);
+    job->app = app;
+    if (app->gtk)
+        job->hold = G_OBJECT(g_object_ref(app->gtk));
+    g_subprocess_communicate_utf8_async(proc, NULL, NULL, on_bg_check, job);
 }
 
 /* ---------- linha de comando ---------- */

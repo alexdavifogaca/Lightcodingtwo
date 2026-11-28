@@ -9,7 +9,7 @@ echo "== LightCode: instalador para Arch Linux =="
 if [ "${1:-}" = "--desinstalar" ]; then
     if [ -f build/install_manifest.txt ]; then
         echo "Removendo arquivos instalados..."
-        sudo xargs rm < build/install_manifest.txt
+        sudo xargs -d '\n' -r rm -- < build/install_manifest.txt
         echo "LightCode desinstalado."
     else
         echo "Manifesto de instalação não encontrado. Rode a instalação primeiro."

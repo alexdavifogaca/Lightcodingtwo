@@ -95,6 +95,7 @@ struct _LcApp {
     gchar *project_root;
     guint status_timeout;
     guint update_check_timeout;
+    guint terminal_idle;
     guint closing : 1;
     guint session_restore : 1;
 };

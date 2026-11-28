@@ -87,7 +87,7 @@ gboolean lc_app_has_command(LcApp *app, const gchar *id)
 
 void lc_app_status(LcApp *app, const gchar *fmt, ...)
 {
-    if (!app)
+    if (!app || app->closing)
         return;
     va_list ap;
     va_start(ap, fmt);
@@ -306,6 +306,7 @@ void lc_app_open_themes_folder(LcApp *app)
     }
     g_free(uri);
     g_free(dir);
+    g_clear_error(&err);
 }
 
 static gint page_for_editor(LcApp *app, LcEditor *ed)
@@ -705,7 +706,8 @@ void lc_app_panel_show(LcApp *app, GtkWidget *child)
 static gboolean spawn_terminal_idle(gpointer data)
 {
     LcApp *app = data;
-    if (app->terminal)
+    app->terminal_idle = 0;
+    if (app->terminal && !app->closing)
         lc_terminal_spawn(app->terminal, app);
     return G_SOURCE_REMOVE;
 }
@@ -718,7 +720,7 @@ void lc_app_open_terminal(LcApp *app)
         GtkWidget *page = lc_terminal_new(app);
         app->terminal_page = page;
         lc_app_panel_add(app, page, "Terminal", TRUE);
-        g_idle_add(spawn_terminal_idle, app);
+        app->terminal_idle = g_idle_add(spawn_terminal_idle, app);
     } else {
         lc_app_panel_show(app, app->terminal_page);
     }
@@ -1048,7 +1050,8 @@ static void about_activated(LcApp *app, gpointer data)
     gtk_about_dialog_set_comments(GTK_ABOUT_DIALOG(dlg),
         "Um ambiente de desenvolvimento leve e hackável.\n"
         "C · GTK3 · VTE · LSP · Lua plugins");
-    gtk_about_dialog_set_website(GTK_ABOUT_DIALOG(dlg), "https://github.com/lightcode");
+    gtk_about_dialog_set_website(GTK_ABOUT_DIALOG(dlg),
+        "https://github.com/alexdavifogaca/Lightcodingtwo");
     gtk_about_dialog_set_license_type(GTK_ABOUT_DIALOG(dlg), GTK_LICENSE_MIT_X11);
     gtk_about_dialog_set_logo_icon_name(GTK_ABOUT_DIALOG(dlg), "utilities-terminal");
     gtk_window_set_transient_for(GTK_WINDOW(dlg), GTK_WINDOW(app->window));
@@ -1345,6 +1348,7 @@ LcApp *lc_app_new(GtkApplication *gtk)
 static void on_window_destroy(GtkWidget *widget, gpointer data)
 {
     LcApp *app = data;
+    app->closing = 1;
     lc_app_save_state(app);
 }
 
@@ -1429,6 +1433,8 @@ void lc_app_free(LcApp *app)
         g_source_remove(app->status_timeout);
     if (app->update_check_timeout)
         g_source_remove(app->update_check_timeout);
+    if (app->terminal_idle)
+        g_source_remove(app->terminal_idle);
     if (app->runner_proc)
         g_subprocess_force_exit(app->runner_proc);
     g_free(app->project_root);

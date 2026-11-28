@@ -5,6 +5,9 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <errno.h>
+#include <signal.h>
+#include <sys/stat.h>
+#include <sys/types.h>
 
 gchar *lc_file_read(const gchar *path, gsize *len, GError **error)
 {
@@ -20,8 +23,12 @@ gchar *lc_file_read(const gchar *path, gsize *len, GError **error)
 gboolean lc_file_write_atomic(const gchar *path, const gchar *data, gssize len, GError **error)
 {
     gchar *tmp = g_strdup_printf("%s.lc-tmp-%u", path, g_random_int());
+    struct stat st;
+    gboolean have_mode = g_stat(path, &st) == 0;
     gboolean ok = g_file_set_contents(tmp, data, len, error);
     if (ok) {
+        if (have_mode)
+            g_chmod(tmp, st.st_mode & 07777);
         if (g_rename(tmp, path) != 0) {
             g_set_error(error, G_FILE_ERROR, g_file_error_from_errno(errno),
                         "Unable to replace %s: %s", path, g_strerror(errno));
@@ -32,6 +39,16 @@ gboolean lc_file_write_atomic(const gchar *path, const gchar *data, gssize len, 
         g_unlink(tmp);
     g_free(tmp);
     return ok;
+}
+
+void lc_kill_process_group(GSubprocess *proc)
+{
+    const gchar *id = proc ? g_subprocess_get_identifier(proc) : NULL;
+    if (!id)
+        return;
+    gint64 n = g_ascii_strtoll(id, NULL, 10);
+    if (n > 0)
+        kill(-(pid_t)n, SIGKILL);
 }
 
 gchar *lc_path_expand(const gchar *path)

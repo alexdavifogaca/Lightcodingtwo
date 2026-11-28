@@ -86,7 +86,7 @@ static gint obj_int(JsonObject *o, const gchar *key, gint def)
     if (!o || !json_object_has_member(o, key))
         return def;
     JsonNode *n = json_object_get_member(o, key);
-    if (!JSON_NODE_HOLDS_VALUE(n))
+    if (json_node_get_value_type(n) != G_TYPE_INT64)
         return def;
     return (gint)json_node_get_int(n);
 }

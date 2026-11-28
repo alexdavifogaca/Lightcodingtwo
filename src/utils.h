@@ -23,5 +23,6 @@ void lc_gtk_add_css_class(GtkWidget *w, const gchar *cls);
 GtkWidget *lc_button_new_icon(const gchar *icon, const gchar *tooltip);
 GtkWidget *lc_label_new(const gchar *text, const gchar *css_class);
 gchar *lc_git_branch_for_path(const gchar *path);
+void lc_kill_process_group(GSubprocess *proc);
 
 #endif
