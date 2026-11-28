@@ -24,6 +24,8 @@ struct _LcConfig {
     gboolean lsp_enabled;
     gchar *shell;
     gchar *last_folder;
+    gchar *update_url;         /* repositório usado pelo auto-atualizador */
+    gboolean auto_update_check;
     GPtrArray *recent_files;   /* gchar* */
     GPtrArray *session_files;  /* gchar* */
     gint session_active;

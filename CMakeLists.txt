@@ -30,13 +30,19 @@ set(LC_SOURCES
     src/plugin.c
     src/lsp.c
     src/quickbar.c
+    src/update.c
 )
+
+set(LC_UPDATE_URL "https://github.com/alexdavifogaca/Lightcodingtwo.git"
+    CACHE STRING "Repositório git usado pelo auto-atualizador")
 
 add_executable(lightcode ${LC_SOURCES})
 target_include_directories(lightcode PRIVATE src)
 target_compile_definitions(lightcode PRIVATE
     LC_VERSION="${PROJECT_VERSION}"
     LC_DATA_DIR="${CMAKE_INSTALL_FULL_DATADIR}/lightcode"
+    LC_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    LC_UPDATE_URL="${LC_UPDATE_URL}"
 )
 target_compile_options(lightcode PRIVATE
     -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers

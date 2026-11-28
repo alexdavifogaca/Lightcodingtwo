@@ -106,6 +106,7 @@ static GtkWidget *build_menu(LcApp *app)
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Problemas", "Ctrl+Shift+M", "problems"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Reiniciar servidores LSP", NULL, "lsp_restart"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Configurações…", "Ctrl+,", "settings"));
+    gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Verificar atualizações…", NULL, "update"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Sobre o LightCode", NULL, "about"));
     gtk_container_add(GTK_CONTAINER(box), menu_item(app, "Sair", "Ctrl+Q", "quit"));
     gtk_container_add(GTK_CONTAINER(pop), box);

@@ -12,5 +12,6 @@ typedef struct _LcTheme LcTheme;
 typedef struct _LcEditor LcEditor;
 typedef struct _LcPluginManager LcPluginManager;
 typedef struct _LcLspManager LcLspManager;
+typedef struct _LcUpdate LcUpdate;
 
 #endif

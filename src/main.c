@@ -1,4 +1,5 @@
 #include "app.h"
+#include "update.h"
 
 #include <gtk/gtk.h>
 #include <string.h>
@@ -46,9 +47,14 @@ int main(int argc, char **argv)
         g_print("LightCode %s\n", LC_VERSION);
         return 0;
     }
+    if (argc >= 2 && (g_strcmp0(argv[1], "--atualizar") == 0 ||
+                      g_strcmp0(argv[1], "--update") == 0)) {
+        return lc_update_cli(argc - 1, argv + 1);
+    }
     if (argc == 2 && (g_strcmp0(argv[1], "--help") == 0 ||
                       g_strcmp0(argv[1], "-h") == 0)) {
-        g_print("Uso: lightcode [ARQUIVO…]\n\n"
+        g_print("Uso: lightcode [ARQUIVO…]\n"
+                "     lightcode --atualizar [--check] [--sem-build] [--sem-instalar]\n\n"
                 "Um ambiente de desenvolvimento leve e hackável.\n"
                 "Config:  ~/.config/lightcode/config.json\n"
                 "Temas:   ~/.config/lightcode/themes/*.json\n"

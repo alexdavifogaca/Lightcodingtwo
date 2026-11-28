@@ -153,6 +153,8 @@ LcConfig *lc_config_load(void)
     const gchar *env_shell = g_getenv("SHELL");
     cfg->shell = g_strdup(env_shell && *env_shell ? env_shell : "/bin/bash");
     cfg->last_folder = g_strdup("");
+    cfg->update_url = g_strdup("");
+    cfg->auto_update_check = FALSE;
     cfg->recent_files = g_ptr_array_new_with_free_func(g_free);
     cfg->session_files = g_ptr_array_new_with_free_func(g_free);
     cfg->runners = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
@@ -243,6 +245,12 @@ LcConfig *lc_config_load(void)
         g_free(cfg->last_folder);
         cfg->last_folder = g_strdup(folder);
     }
+    const gchar *update_url = obj_string(root, "update_url", NULL);
+    if (update_url) {
+        g_free(cfg->update_url);
+        cfg->update_url = g_strdup(update_url);
+    }
+    cfg->auto_update_check = obj_bool(root, "auto_update_check", FALSE);
     load_string_array(cfg->recent_files, root, "recent_files");
 
     JsonObject *session = obj_object(root, "session");
@@ -346,6 +354,10 @@ void lc_config_save(LcConfig *cfg)
     json_builder_add_string_value(b, cfg->shell);
     json_builder_set_member_name(b, "last_folder");
     json_builder_add_string_value(b, cfg->last_folder);
+    json_builder_set_member_name(b, "update_url");
+    json_builder_add_string_value(b, cfg->update_url ? cfg->update_url : "");
+    json_builder_set_member_name(b, "auto_update_check");
+    json_builder_add_boolean_value(b, cfg->auto_update_check);
 
     json_builder_set_member_name(b, "recent_files");
     json_builder_begin_array(b);
@@ -392,6 +404,7 @@ void lc_config_free(LcConfig *cfg)
     g_free(cfg->font_family);
     g_free(cfg->shell);
     g_free(cfg->last_folder);
+    g_free(cfg->update_url);
     g_ptr_array_free(cfg->recent_files, TRUE);
     g_ptr_array_free(cfg->session_files, TRUE);
     g_hash_table_destroy(cfg->runners);

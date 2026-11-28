@@ -33,6 +33,28 @@ sudo cmake --install build --prefix /usr/local
 
 Para testar sem instalar: `./build/lightcode` ou `./build/lightcode arquivo.py`.
 
+## Atualização automática
+
+O LightCode consegue se atualizar sozinho a partir do repositório git:
+
+- **Menu → Verificar atualizações…** (ou a paleta de comandos) clona a versão
+  mais recente, substitui só os arquivos alterados, remove os que saíram da
+  versão nova, recompila e instala.
+- No terminal:
+
+```bash
+./atualizar.sh              # atualiza, compila e instala
+./atualizar.sh --check      # só mostra o que mudaria
+./atualizar.sh --sem-build  # atualiza os arquivos sem compilar
+lightcode --atualizar       # mesma coisa pelo binário instalado
+```
+
+O atualizador preserva `build/`, `.git/` e seus dados de usuário
+(`~/.config/lightcode`, plugins e temas). Arquivos modificados localmente no
+checkout são sobrescritos. O repositório pode ser trocado em `update_url` no
+`config.json` ou no próprio diálogo; marque “Verificar atualizações ao iniciar”
+para checar sem abrir o menu.
+
 Servidores de linguagem para o LSP são opcionais: `clangd`, `python-pylsp`,
 `typescript-language-server`, `rust-analyzer`, `gopls` etc. (alguns na AUR).
 
@@ -54,6 +76,8 @@ Servidores de linguagem para o LSP são opcionais: `clangd`, `python-pylsp`,
 - Gerenciador de plugins Lua livre, com criação, ativação e recarga pela interface
 - Barra de configurações rápida: tema, fonte, tabulação, linhas, quebra de
   linha, autosave, LSP e Vim, tudo aplicado na hora
+- Atualização automática via git: clona a versão nova, substitui só os
+  arquivos alterados, remove os obsoletos, recompila e instala
 - Configuração escrita pelo próprio app em JSON
 
 ## Modo Vim

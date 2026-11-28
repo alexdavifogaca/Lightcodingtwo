@@ -90,9 +90,11 @@ struct _LcApp {
 
     LcPluginManager *plugins;
     LcLspManager *lsp;
+    LcUpdate *update;
 
     gchar *project_root;
     guint status_timeout;
+    guint update_check_timeout;
     guint closing : 1;
     guint session_restore : 1;
 };

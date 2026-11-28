@@ -7,6 +7,7 @@
 #include "runner.h"
 #include "settings.h"
 #include "terminal.h"
+#include "update.h"
 #include "utils.h"
 
 #include <stdarg.h>
@@ -1151,6 +1152,11 @@ static void plugins_activated(LcApp *app, gpointer data)
     lc_plugins_dialog(app);
 }
 
+static void update_activated(LcApp *app, gpointer data)
+{
+    lc_update_show(app);
+}
+
 static void lsp_completion_activated(LcApp *app, gpointer data)
 {
     lc_app_lsp_completion(app);
@@ -1307,6 +1313,8 @@ static void register_commands(LcApp *app)
     lc_app_add_command(app, "problems", "Problemas", "<Ctrl><Shift>m",
                        problems_activated, NULL);
     lc_app_add_command(app, "about", "Sobre o LightCode", NULL, about_activated, NULL);
+    lc_app_add_command(app, "update", "Verificar atualizações…", NULL,
+                       update_activated, NULL);
     lc_app_add_command(app, "quit", "Sair do LightCode", "<Ctrl>q", quit_activated, NULL);
 }
 
@@ -1340,6 +1348,15 @@ static void on_window_destroy(GtkWidget *widget, gpointer data)
     lc_app_save_state(app);
 }
 
+static gboolean auto_update_check_cb(gpointer data)
+{
+    LcApp *app = data;
+    app->update_check_timeout = 0;
+    if (!app->update)
+        lc_update_check_background(app);
+    return G_SOURCE_REMOVE;
+}
+
 void lc_app_build_ui(LcApp *app)
 {
     app->window = lc_window_build(app);
@@ -1347,6 +1364,9 @@ void lc_app_build_ui(LcApp *app)
     g_signal_connect(app->window, "destroy", G_CALLBACK(on_window_destroy), app);
     if (app->config->show_terminal)
         lc_app_open_terminal(app);
+    if (app->config->auto_update_check)
+        app->update_check_timeout = g_timeout_add_seconds(
+            4, auto_update_check_cb, app);
 }
 
 void lc_app_save_session(LcApp *app)
@@ -1407,6 +1427,8 @@ void lc_app_free(LcApp *app)
         return;
     if (app->status_timeout)
         g_source_remove(app->status_timeout);
+    if (app->update_check_timeout)
+        g_source_remove(app->update_check_timeout);
     if (app->runner_proc)
         g_subprocess_force_exit(app->runner_proc);
     g_free(app->project_root);
